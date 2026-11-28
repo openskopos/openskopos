@@ -11,37 +11,7 @@ existing files untouched so your team can review the result before finalizing.
 
 ## How compaction works at a glance
 
-```text
-BEFORE (one area, many files and versions)
-┌──────────────────────────────────────────────────────────┐
-│ spec pa_4Hs8… v1..v3          spec pa_7Wn3… v1           │
-│   D1 accepted (kept)            D1 accepted              │
-│   D2 accepted ◄─── supersedes ──┘  (replaces pa_4Hs8#D2) │
-│   D3 rejected (left out)        FR1 accepted             │
-│   Q1 answered (left out)        T1 "Seat" (duplicate)    │
-│   T1 "Seat"                     T2 "Plan" (new def)      │
-│                                                          │
-│ glossary pa_9Lp4… v2          intent pa_2Xc5… v4         │
-│   T4 "Plan" (existing def)      G1 accepted (unchanged)  │
-└──────────────────────────┬───────────────────────────────┘
-                           │  skopos compact ... --out compacted
-                           ▼
-AFTER (one clean draft per changed kind, full traceability)
-┌──────────────────────────────────────────────────────────┐
-│ compacted/spec.skopos.json    new artifact pa_5Cb8… v1   │
-│   parents: replaces pa_4Hs8…@3, replaces pa_7Wn3…@1      │
-│   D1  (derived_from pa_4Hs8…@3#D1)                       │
-│   D2  (derived_from pa_7Wn3…@1#D1, supersedes pa_4Hs8#D2)│
-│   FR1 (derived_from pa_7Wn3…@1#FR1, refs rewritten)      │
-│                                                          │
-│ compacted/glossary.skopos.json   pa_9Lp4… v3 (continues) │
-│   parents: previous_version + replaces pa_9Lp4…@2        │
-│   T4 "Plan" (proposed) ◄── contradicts ── T6 "Plan"      │
-│   T5 "Seat" (accepted, derived_from both T1 sources)     │
-│                                                          │
-│ unchanged: intent pa_2Xc5…@4  (no draft needed)          │
-└──────────────────────────────────────────────────────────┘
-```
+![Before compaction, an area has two specs, a glossary and an intent. After, it has a new spec draft, a glossary draft, and the intent unchanged.](images/compaction-overview.svg)
 
 Every carried item keeps a link back to where it came from, and every old
 reference string (such as `pa_7Wn3Kd5Pz1Gy8Fb2#D1`) still resolves when you run
@@ -78,16 +48,7 @@ one based on how many artifacts of that kind exist in the area.
 When an area has only one `spec` (even across 40 versions), the compacted draft
 is simply the next version of that same artifact:
 
-```text
-pa_4Hs8… v1 ──► v2 ──► v3 (has rejected D1, answered Q1, term T1)
-                         │
-                         ▼  compact
-                       v4 draft (same ID pa_4Hs8…)
-                         parents: previous_version pa_4Hs8…@3
-                                  replaces         pa_4Hs8…@3
-                         items:   FR2, FR3, Q2  (IDs stay the same)
-                         id_counters: max across v1..v3 (no ID reused)
-```
+![Version 3 of a spec becomes version 4 of the same artifact, with only the current items and the same item IDs.](images/compaction-continue.svg)
 
 Because the artifact ID and item IDs do not change, every reference string in
 commits, tickets, and code (`pa_4Hs8…#FR3`) keeps working as-is.
@@ -105,16 +66,7 @@ draft is written and it appears under `unchanged`.
 When parallel work left two or more artifacts of the same kind in one area,
 compaction folds their current items into a new version 1 draft:
 
-```text
-pa_a001… v1 (D1, D2)      pa_b001… v1 (D1 supersedes a#D2, FR1 refines D1)
-        \                        /
-         \ replaces    replaces /
-          ▼                    ▼
-        pa_new1… v1 draft (new artifact)
-          D1  ◄── derived_from pa_a001…@1#D1
-          D2  ◄── derived_from pa_b001…@1#D1, supersedes pa_a001…@1#D2
-          FR1 ◄── derived_from pa_b001…@1#FR1, refines D2  (rewritten!)
-```
+![Two specs fold into a new artifact. Each item gets a new ID and a derived_from ref, and refs between items are rewritten.](images/compaction-fold.svg)
 
 What happens to links and metadata when items fold together:
 
@@ -148,13 +100,7 @@ item IDs.
   differently (or give different `detail` text), both stay in the glossary draft
   as `proposed`, with a `contradicts` ref between them:
 
-```text
-glossary draft (pa_9Lp4… v3)
-  T4  "Plan"  proposed   "A price list."
-  T6  "Plan"  proposed   "What the customer pays for."
-        └── derived_from pa_7Wn3…@1#T2
-        └── contradicts  T4
-```
+![In the glossary draft, two Plan terms stay as a proposed pair with a contradicts ref, and two identical Seat terms merge into one.](images/compaction-terms.svg)
 
 You resolve term conflicts with the same commands used after `skopos merge`:
 
@@ -168,14 +114,7 @@ skopos resolve compacted/glossary.skopos.json T4
 When an area is compacted more than once, history follows `replaces` parents
 and `derived_from` chains across every generation:
 
-```text
-Compaction 1                  Later decision                 Compaction 2
-────────────                  ──────────────                 ────────────
-A#D1 ("Count nightly")                                       E#D3 ("Count at change")
-  │ derived_from                                               ▲ derived_from
-  ▼                                                            │
-C#D1 ◄─────────────────────── supersedes ─────────────────── D#D1
-```
+![A compacts into C, D later supersedes an item of C, and C and D compact into E. Tracing the old item of A shows where it is now.](images/compaction-repeated.svg)
 
 When you run `skopos history` or `skopos trace A#D1` over all five documents:
 

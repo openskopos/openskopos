@@ -72,6 +72,28 @@ function Link(link)
   return link
 end
 
+-- A diagram is an SVG file in docs/images, alone in a paragraph:
+-- ![description](images/name.svg). In the HTML page the SVG is inlined, so it
+-- uses the fonts and colours of the page, also in dark mode. In the Markdown
+-- copy it stays an image, with its address on the site.
+function Para(para)
+  local image = #para.content == 1 and para.content[1]
+  if not image or image.t ~= "Image" or not image.src:match("%.svg$")
+    or image.src:match("^%a[%w+.-]*:") or image.src:match("^/") then
+    return nil
+  end
+  local folder = source:match("^(.*)/") or ""
+  local file = normalize(folder .. "/" .. image.src)
+  if FORMAT:match("html") then
+    local f = assert(io.open(file))
+    local svg = f:read("a")
+    f:close()
+    return pandoc.RawBlock("html", '<figure class="diagram">' .. svg .. "</figure>")
+  end
+  image.src = "/" .. file
+  return para
+end
+
 -- In a table, code with no spaces, such as a field name or a rule name, must
 -- not break across lines. The class "nowrap" in style.css does this.
 function Table(tbl)

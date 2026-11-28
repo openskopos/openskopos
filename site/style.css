@@ -90,6 +90,10 @@ code.nowrap { white-space: nowrap; }
 th { background: var(--code-bg); }
 blockquote { margin: 1em 0; padding: 0 16px; border-left: 3px solid var(--dot); color: var(--muted); }
 img { max-width: 100%; }
+/* A diagram (docs/images/*.svg, inlined by site/pandoc/links.lua). It keeps
+   its size and gets smaller on a narrow screen. */
+.diagram { margin: 1.6em 0; }
+.diagram svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; overflow: visible; }
 
 /* Table of contents */
 .toc { margin: 16px 0 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; font-size: 15px; }

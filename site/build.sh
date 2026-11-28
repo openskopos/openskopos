@@ -35,6 +35,11 @@ echo "site/tools -> /tools/"
 # /docs/skill/ shows its text.
 cp -R skills "$out/skills"
 
+# The diagrams of the documentation. The HTML pages inline them; the Markdown
+# copies link to them here.
+mkdir -p "$out/docs"
+cp -R docs/images "$out/docs/images"
+
 # The image for links on social sites.
 cp brand/avatar-512-light.png "$out/og.png"
 

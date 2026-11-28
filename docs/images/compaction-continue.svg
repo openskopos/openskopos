@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skd" viewBox="0 0 440 478" width="440" height="478" role="img" aria-label="One spec across three versions. Compaction writes version 4 of the same artifact with the current items, and their IDs stay the same.">
+<style>
+.skd{--skd-ink:var(--ink,#242433);--skd-muted:var(--muted,#52525B);--skd-dot:var(--dot,#E8512F);--skd-line:var(--line,#E7DCC9);--skd-card:var(--code-bg,#F7EEDD);--skd-bg:var(--bg,#FFF7EA)}
+@media (prefers-color-scheme:dark){.skd{--skd-ink:var(--ink,#FAFAFA);--skd-muted:var(--muted,#A1A1AA);--skd-dot:var(--dot,#FF6848);--skd-line:var(--line,#3F3F46);--skd-card:var(--code-bg,#27272A);--skd-bg:var(--bg,#18181B)}}
+.skd text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--skd-ink)}
+.skd .m{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.skd .t{font-size:14px;font-weight:600}
+.skd .s{fill:var(--skd-muted)}
+.skd .k{font-size:11px;font-weight:600;letter-spacing:.06em;fill:var(--skd-muted)}
+.skd .o{fill:var(--skd-dot)}
+.skd .card{fill:var(--skd-card);stroke:var(--skd-line)}
+.skd .new{fill:var(--skd-card);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .ghost{fill:none;stroke:var(--skd-line);stroke-dasharray:4 4}
+.skd .rule{stroke:var(--skd-line)}
+.skd .ln{stroke:var(--skd-muted);fill:none;stroke-width:1.25}
+.skd .lo{stroke:var(--skd-dot);fill:none;stroke-width:1.5}
+.skd .ah{fill:var(--skd-muted)}
+.skd .aho{fill:var(--skd-dot)}
+.skd .pill{fill:var(--skd-bg);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .chip{fill:var(--skd-bg);stroke:var(--skd-line)}
+</style>
+<rect x="0" y="0" width="56" height="26" rx="5" class="chip"/>
+<text x="28.0" y="17" text-anchor="middle" class="m">v1</text>
+<path d="M58 13 L84 13" class="ln"/>
+<polygon points="84,13 76.0,8.5 76.0,17.5" class="ah"/>
+<rect x="86" y="0" width="56" height="26" rx="5" class="chip"/>
+<text x="114.0" y="17" text-anchor="middle" class="m">v2</text>
+<path d="M144 13 L170 13" class="ln"/>
+<polygon points="170,13 162.0,8.5 162.0,17.5" class="ah"/>
+<rect x="172" y="0" width="56" height="26" rx="5" class="chip"/>
+<text x="200.0" y="17" text-anchor="middle" class="m">v3</text>
+<text x="262" y="18" class="m s">spec pa_4Hs8…</text>
+<rect x="0" y="40" width="440" height="190" rx="6" class="card"/>
+<text x="14" y="65" class="t">version 3</text>
+<text x="426" y="65" text-anchor="end" class="m s">final</text>
+<line x1="0" y1="78" x2="440" y2="78" class="rule"/>
+<text x="14" y="97" class="m ">FR2</text>
+<text x="50" y="97">accepted</text>
+<text x="426" y="97" text-anchor="end" class="m s">kept</text>
+<text x="14" y="121" class="m ">FR3</text>
+<text x="50" y="121">accepted</text>
+<text x="426" y="121" text-anchor="end" class="m s">kept</text>
+<text x="14" y="145" class="m ">Q2</text>
+<text x="50" y="145">open question</text>
+<text x="426" y="145" text-anchor="end" class="m s">kept</text>
+<text x="14" y="169" class="m s">D1</text>
+<text x="50" y="169" class="s">rejected</text>
+<text x="426" y="169" text-anchor="end" class="m s">left out</text>
+<text x="14" y="193" class="m s">Q1</text>
+<text x="50" y="193" class="s">answered</text>
+<text x="426" y="193" text-anchor="end" class="m s">left out</text>
+<text x="14" y="217" class="m s">T1</text>
+<text x="50" y="217" class="s">Seat</text>
+<text x="426" y="217" text-anchor="end" class="m s">to glossary</text>
+<path d="M220.0 242 L220.0 294" class="lo"/>
+<polygon points="220.0,294 224.5,286.0 215.5,286.0" class="aho"/>
+<rect x="145.0" y="254" width="150" height="26" rx="13" class="pill"/>
+<text x="220.0" y="271" text-anchor="middle" class="m">skopos compact</text>
+<rect x="0" y="306" width="440" height="118" rx="6" class="new"/>
+<text x="14" y="331" class="t">version 4</text>
+<text x="426" y="331" text-anchor="end" class="m s">draft, same ID</text>
+<line x1="0" y1="344" x2="440" y2="344" class="rule"/>
+<text x="14" y="363" class="m ">FR2</text>
+<text x="50" y="363">accepted</text>
+<text x="14" y="387" class="m ">FR3</text>
+<text x="50" y="387">accepted</text>
+<text x="14" y="411" class="m ">Q2</text>
+<text x="50" y="411">open question</text>
+<text x="0" y="442" class="s">parents: previous_version v3, replaces v3</text>
+<text x="0" y="462" class="s">id_counters: highest of v1 to v3, so no ID is reused</text>
+</svg>
