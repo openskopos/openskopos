@@ -23,7 +23,7 @@ use skopos_core::fix::{fix_all, Fix};
 use skopos_core::markdown::Fill;
 use skopos_core::render::{self, HtmlOptions, TerminalOptions};
 use skopos_core::{
-    assign_ids, check, compact, diff, history, markdown, merge, parse, write, Format, Problem,
+    assign_ids_with, check, compact, diff, history, markdown, merge, parse, write, Format, Problem,
     Value,
 };
 
@@ -141,17 +141,20 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Give an ID to each item that has none, and update id_counters.
+    /// Give an ID to the document, participants, and items that have none, and
+    /// update id_counters.
     ///
-    /// An item has no ID if its `id` is absent, null or empty. The IDs come
-    /// from `id_counters`, as in section 7 of the specification. A changed
-    /// file is written in the canonical layout.
+    /// A document, participant, or item has no ID if its `id` is absent, null,
+    /// or empty. Existing non-empty IDs are never overwritten. Unambiguous
+    /// participant names in fields such as `decider`, `owner`, or `approver`
+    /// resolve to their assigned `P<n>` IDs. A changed file is written in the
+    /// canonical layout.
     Ids {
         /// JSON or YAML files
         #[arg(required = true)]
         files: Vec<PathBuf>,
-        /// Change no files. Name each file with an item that needs an ID or a
-        /// counter that is too low, and exit with 1 if there is one.
+        /// Change no files. Name each file that needs IDs or has a counter that
+        /// is too low, and exit with 1 if there is one.
         #[arg(long)]
         check: bool,
     },
@@ -901,7 +904,7 @@ impl Commands<'_> {
                     continue;
                 }
             };
-            let report_ids = match assign_ids(&mut doc) {
+            let report_ids = match assign_ids_with(&mut doc, &mut || self.host.fill().artifact_id) {
                 Ok(r) => r,
                 Err(problems) => {
                     for p in &problems {
@@ -914,11 +917,19 @@ impl Commands<'_> {
             if !report_ids.changed() {
                 continue;
             }
-            let mut changes: Vec<String> = report_ids
-                .assigned
-                .iter()
-                .map(|a| format!("/items/{} gets {}", a.index, a.id))
-                .collect();
+            let mut changes: Vec<String> = Vec::new();
+            if let Some(ref id) = report_ids.artifact_id {
+                changes.push(format!("/id gets {id}"));
+            }
+            for a in &report_ids.participants {
+                changes.push(format!("/participants/{} gets {}", a.index, a.id));
+            }
+            if report_ids.participant_refs_changed && report_ids.participants.is_empty() {
+                changes.push("participant references updated".to_string());
+            }
+            for a in &report_ids.assigned {
+                changes.push(format!("/items/{} gets {}", a.index, a.id));
+            }
             if report_ids.counters_changed {
                 changes.push("id_counters changes".to_string());
             }

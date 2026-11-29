@@ -289,6 +289,55 @@ fn ids_gives_new_items_ids_from_the_counters() {
 }
 
 #[test]
+fn ids_assigns_document_and_participant_ids_from_scratch() {
+    let dir = temp_dir("ids-from-scratch");
+    let file = dir.join("intent.skopos.yaml");
+    fs::write(
+        &file,
+        "$schema: https://openskopos.org/schema/artifact/0.3.json\n\
+         version: 1\nkind: intent\ntitle: Downgrades\nstatus: draft\n\
+         participants:\n\
+         - name: Mateo\n  kind: human\n\
+         - name: Priya\n  kind: human\n\
+         decider: Mateo\n\
+         items:\n\
+         - type: goal\n  text: Customers can lower their bill.\n  status: accepted\n\
+         - type: constraint\n  text: Ask before adding a migration.\n  status: accepted\n  modality: ask_first\n  approver: Priya\n\
+         - type: open_question\n  text: Do guests count?\n  status: proposed\n  owner: Mateo\n\
+         created_at: '2026-11-11T09:00:00Z'\n",
+    )
+    .unwrap();
+    let path = file.to_str().unwrap();
+
+    let out = skopos(&["ids", path]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("/id gets pa_"), "{stdout}");
+    assert!(
+        stdout.contains("/participants/0 gets P1, /participants/1 gets P2"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("/items/0 gets G1, /items/1 gets C1, /items/2 gets Q1"),
+        "{stdout}"
+    );
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("decider: P1\n"), "{text}");
+    assert!(text.contains("approver: P2\n"), "{text}");
+    assert!(text.contains("owner: P1\n"), "{text}");
+    assert!(skopos(&["check", path]).status.success(), "{text}");
+    // Running `skopos ids` a second time changes nothing and preserves the IDs.
+    let again = skopos(&["ids", path]);
+    assert!(again.status.success());
+    assert!(again.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
+#[test]
 fn ids_rejects_an_item_with_no_type() {
     let dir = temp_dir("ids-no-type");
     let file = dir.join("doc.json");

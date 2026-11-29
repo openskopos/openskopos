@@ -212,12 +212,22 @@ has the artifact ID of the stored version.
 
 ### ids
 
-`skopos ids` adds an ID to each item that has no ID, and updates
-`id_counters`. An item has no ID if its `id` is absent, `null` or empty. The
-tool gets the prefix from the `type` of the item, and the number from the
-counter, as section 7 of the specification says. If a counter is less than
-the highest ID number of its prefix, the tool first increases the counter to
-that number.
+`skopos ids` fills in every missing ID in a JSON or YAML file and updates
+`id_counters`:
+
+- Document `id`: if absent, `null`, or empty, the tool generates a new random
+  artifact ID (or reuses the `artifact` ID from a `previous_version` parent so
+  a next version stays in its chain).
+- Participant IDs: any entry in `participants` without an `id` gets the next
+  free `P<n>` above the highest participant ID already used in the document.
+  When a participant name matches exactly one participant, fields such as
+  `decider`, `owner`, `proposed_by`, `decided_by`, `approver`, and
+  `evidence[].speaker` written with that name resolve to its `P<n>` ID.
+- Item IDs: any item whose `id` is absent, `null`, or empty gets the next ID
+  for its `type` from `id_counters` (specification section 7). If a counter is
+  less than the highest item ID of its prefix, the tool raises the counter.
+
+Existing non-empty IDs are never overwritten.
 
 To add an item by hand, leave out its `id` and run the tool:
 
@@ -462,8 +472,7 @@ skopos resolve merged.skopos.json FR3
 ### compact
 
 `skopos compact` folds the documents of one area into their current state.
-Give it every version of each artifact. It is a prototype for format 0.3, and
-works with the refs of 0.2.
+Pass every version of each artifact in the area.
 
 ```bash
 skopos compact billing/*.skopos.json --out compacted
@@ -480,14 +489,16 @@ left out: 2 (rejected 1, superseded 1)
   and refuted assumptions are left out and listed with `--json`. Pass
   `--context <file>` for read-only documents from other areas so cross-area
   supersessions are detected.
-- When a kind has one artifact, the draft is its next version and the items
-  keep their IDs. When it has several, the draft is a new artifact: each item
-  gets a new ID and a `derived_from` ref to its source, and each source is an
-  `input` parent. `skopos trace` follows an old reference to the new item.
-- Terms go to the glossary draft. Identical terms collapse into one (keeping
-  `accepted` over `proposed`, merging `aliases`, `code_names` and `evidence`,
-  and keeping `derived_from` refs to each source). Two terms with one name and
-  different definitions or detail both stay as `proposed`, with a
+- When a kind has one artifact, the draft is its next version, keeps its item
+  IDs, and adds a `replaces` entry in `parents` pointing to its previous
+  version. When a kind has several artifacts, the draft is a new artifact: each
+  item gets a new ID and a `derived_from` ref pointing to its source item, and
+  each folded artifact is listed in `parents` with `rel: replaces`. `skopos
+  trace` follows an old reference to the new item.
+- Terms move to the glossary draft. Identical terms merge into one (keeping
+  `accepted` over `proposed`, combining `aliases`, `code_names` and `evidence`,
+  and keeping `derived_from` refs to each source). Two terms with the same name
+  and different definitions or detail both stay as `proposed`, linked by a
   `contradicts` ref.
 - The command writes the drafts with `--out`, one `<kind>.skopos.json` each.
   It does not move or delete files. It stops if the latest version of an

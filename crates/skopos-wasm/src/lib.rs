@@ -161,6 +161,10 @@ export interface AssignedId {
 export interface AssignIdsResult {
   /** The document with the new IDs and counters. */
   doc: Document;
+  /** The new document `id`, if it was missing. */
+  artifact_id?: string;
+  /** New participant IDs (`P1`, `P2`, ...), in the order of `participants`. */
+  participants: AssignedId[];
   assigned: AssignedId[];
   counters_changed: boolean;
 }
@@ -597,6 +601,9 @@ fn format_of(format: &str) -> Result<Format, JsValue> {
 #[derive(Serialize)]
 struct AssignIdsResult<'a> {
     doc: &'a Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artifact_id: Option<&'a str>,
+    participants: &'a [AssignedId],
     assigned: &'a [AssignedId],
     counters_changed: bool,
 }
@@ -751,18 +758,21 @@ pub fn to_yaml(
     Ok(skopos_core::to_yaml(&from_js(&doc, "doc")?))
 }
 
-/// Gives an ID to each item that has none, and updates `id_counters`
-/// (specification section 7). Returns a new document and does not change the
-/// one you give. Throws a `SkoposError` with the problems if an item that
+/// Gives an ID to the document, participants, and items that have none, and
+/// updates `id_counters` (specification sections 3.1 and 7). Returns a new
+/// document and does not change the one you give. Existing non-empty IDs are
+/// never overwritten. Throws a `SkoposError` with the problems if an item that
 /// needs an ID has no known type.
 #[wasm_bindgen(js_name = assignIds, unchecked_return_type = "AssignIdsResult")]
 pub fn assign_ids(
     #[wasm_bindgen(unchecked_param_type = "Document")] doc: JsValue,
 ) -> Result<JsValue, JsValue> {
     let mut doc = from_js(&doc, "doc")?;
-    match skopos_core::assign_ids(&mut doc) {
+    match skopos_core::assign_ids_with(&mut doc, &mut new_artifact_id) {
         Ok(report) => Ok(to_js(&AssignIdsResult {
             doc: &doc,
+            artifact_id: report.artifact_id.as_deref(),
+            participants: &report.participants,
             assigned: &report.assigned,
             counters_changed: report.counters_changed,
         })),

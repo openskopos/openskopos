@@ -41,6 +41,7 @@ The package needs Node 20 or later.
 | `skopos merge MAIN OTHER [--base FILE]` | Merges two documents into the next version of main. |
 | `skopos conflicts FILE` | Lists the open conflicts of a merged document. |
 | `skopos resolve FILE ID` | Accepts an item of a conflict and rejects the other. |
+| `skopos compact FILE... [--out DIR]` | Folds the versions and parallel documents of one area into clean current drafts. |
 | `skopos render FILE [--html]` | Shows a document for people, as text or as an HTML page. |
 
 For the flags, run `skopos --help` or `skopos <command> --help`. The
