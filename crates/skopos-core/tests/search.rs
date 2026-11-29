@@ -205,3 +205,31 @@ fn searches_list_and_nested_fields_and_updates_stale_archive_hits() {
     assert_eq!(r.hits[0].matched_version, 1);
     assert!(!r.hits[0].matched_in_latest);
 }
+
+#[test]
+fn handles_out_of_order_archive_versions_accurately() {
+    // v2 (no match, rejected) appears BEFORE v1 (matches "nightly").
+    // Search must still report v2 status="rejected" with removed_in_version=None,
+    // not falsely mark the item removed in v2.
+    let lines = [
+        doc(
+            "pa_0000000000000001",
+            2,
+            r#"{"id":"D1","type":"decision","status":"rejected","text":"Run on demand instead."}"#,
+        ),
+        doc(
+            "pa_0000000000000001",
+            1,
+            r#"{"id":"D1","type":"decision","status":"accepted","text":"Run nightly batch."}"#,
+        ),
+    ]
+    .join("\n");
+    let r = search_lines(lines.as_bytes(), "nightly").unwrap();
+    assert_eq!(r.hits.len(), 1);
+    assert_eq!(r.hits[0].version, 2);
+    assert_eq!(r.hits[0].status, "rejected");
+    assert_eq!(r.hits[0].text, "Run on demand instead.");
+    assert_eq!(r.hits[0].matched_version, 1);
+    assert!(!r.hits[0].matched_in_latest);
+    assert_eq!(r.hits[0].removed_in_version, None);
+}

@@ -834,4 +834,31 @@ fn continued_compaction_preserves_states_and_repeated_compaction_propagates_supe
         h.item(&format!("{c_id}#D2")).unwrap().state,
         ItemState::Carried
     );
+    // Self-`replaces` on a continued artifact must not create a self-link in History::links.
+    assert!(
+        !h1.links.iter().any(|l| l.artifact == l.input_artifact),
+        "self-replaces must not appear in History::links: {:?}",
+        h1.links
+    );
+}
+
+#[test]
+fn single_unchanged_glossary_with_same_name_terms_is_not_disturbed() {
+    let mut gl = doc(
+        "pa_g000000000000099",
+        1,
+        "glossary",
+        json!([
+            {"id": "T1", "type": "term", "text": "Plan", "definition": "Price list.", "status": "accepted"},
+            {"id": "T2", "type": "term", "text": "Plan", "definition": "Billing tier.", "status": "accepted"}
+        ]),
+    );
+    gl["id_counters"] = json!({"T": 2});
+    let c = run(std::slice::from_ref(&gl));
+    assert!(
+        c.drafts.is_empty(),
+        "single glossary with nothing folded in stays unchanged"
+    );
+    assert_eq!(c.unchanged.len(), 1);
+    assert_eq!(c.unchanged[0].kind, "glossary");
 }

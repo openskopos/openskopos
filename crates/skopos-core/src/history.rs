@@ -243,13 +243,33 @@ fn push_new(list: &mut Vec<String>, value: String) {
     }
 }
 
-/// The artifact versions that a document has as `input` or `replaces` parents.
+/// The artifact versions that a document has as `input` parents.
 fn input_parents(doc: &Value) -> Vec<(String, u64)> {
     doc.get("parents")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|p| matches!(str_of(p, "rel"), "input" | "replaces"))
+        .filter(|p| str_of(p, "rel") == "input")
+        .filter_map(|p| {
+            let artifact = p.get("artifact")?.as_str()?;
+            let version = p.get("version").and_then(crate::whole_number)?;
+            Some((artifact.to_string(), version))
+        })
+        .collect()
+}
+
+/// The artifact versions that a document depends on for chain ordering:
+/// `input` parents and cross-artifact `replaces` parents.
+fn order_parents(doc: &Value) -> Vec<(String, u64)> {
+    let self_id = str_of(doc, "id");
+    doc.get("parents")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|p| {
+            let rel = str_of(p, "rel");
+            rel == "input" || (rel == "replaces" && str_of(p, "artifact") != self_id)
+        })
         .filter_map(|p| {
             let artifact = p.get("artifact")?.as_str()?;
             let version = p.get("version").and_then(crate::whole_number)?;
@@ -341,11 +361,18 @@ fn versions_words(artifact: &str, from: u64, to: u64) -> String {
 /// assert_eq!(fr1.superseded_by, vec!["pa_1@2#FR2"]);
 /// ```
 pub fn history(docs: &[Value]) -> History {
+    let refs: Vec<&Value> = docs.iter().collect();
+    history_refs(&refs)
+}
+
+/// Like [`history`], taking borrowed document references to avoid cloning when
+/// combining slices (such as area documents plus read-only context documents).
+pub(crate) fn history_refs(docs: &[&Value]) -> History {
     let mut warnings = Vec::new();
 
     // The documents of each artifact, by version.
     let mut by_artifact: BTreeMap<String, BTreeMap<u64, &Value>> = BTreeMap::new();
-    for (i, doc) in docs.iter().enumerate() {
+    for (i, &doc) in docs.iter().enumerate() {
         let artifact = doc
             .get("id")
             .and_then(Value::as_str)
@@ -377,13 +404,13 @@ pub fn history(docs: &[Value]) -> History {
         }
     }
 
-    // The order of the chains: inputs first.
+    // The order of the chains: inputs and replaced artifacts first.
     let inputs: BTreeMap<&str, BTreeSet<&str>> = by_artifact
         .iter()
         .map(|(artifact, versions)| {
             let set = versions
                 .values()
-                .flat_map(|doc| input_parents(doc))
+                .flat_map(|doc| order_parents(doc))
                 .filter_map(|(a, _)| by_artifact.get_key_value(&a).map(|(k, _)| k.as_str()))
                 .filter(|a| a != artifact)
                 .collect();
@@ -705,28 +732,33 @@ pub fn history(docs: &[Value]) -> History {
         })
         .collect();
 
-    // Propagate supersession backward across repeated compactions: if an item
-    // was carried into a downstream item that is superseded (directly or
-    // transitively), record those same superseders on the carried item.
-    loop {
-        let mut changed = false;
-        for i in 0..items.len() {
-            if carried_edges[i].is_empty() {
-                continue;
-            }
-            let downstream: Vec<String> = carried_edges[i]
-                .iter()
-                .flat_map(|&j| items[j].superseded_by.iter().cloned())
-                .collect();
-            for by in downstream {
-                if !items[i].superseded_by.contains(&by) {
-                    items[i].superseded_by.push(by);
-                    changed = true;
+    // Propagate supersession backward across repeated compactions using a
+    // reverse worklist seeded only with items that already have superseders.
+    let mut carried_from: Vec<Vec<usize>> = vec![Vec::new(); items.len()];
+    for (src, targets) in carried_edges.iter().enumerate() {
+        for &dst in targets {
+            carried_from[dst].push(src);
+        }
+    }
+    let mut queue: std::collections::VecDeque<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| !it.superseded_by.is_empty())
+        .map(|(idx, _)| idx)
+        .collect();
+    while let Some(dst) = queue.pop_front() {
+        let sups: Vec<String> = items[dst].superseded_by.clone();
+        for &src in &carried_from[dst] {
+            let mut added = false;
+            for by in &sups {
+                if !items[src].superseded_by.contains(by) {
+                    items[src].superseded_by.push(by.clone());
+                    added = true;
                 }
             }
-        }
-        if !changed {
-            break;
+            if added {
+                queue.push_back(src);
+            }
         }
     }
 

@@ -1476,7 +1476,6 @@ pub fn stylesheet() -> String {
 /// Searches a `.skopos.jsonl.zst` archive, given as bytes, for a word or
 /// phrase. Each matching item appears once, with its newest version and
 /// whether it matched in the latest version or only an older one.
-/// Prototype for the 0.3 compaction plan.
 #[wasm_bindgen(js_name = searchArchive, unchecked_return_type = "SearchResult")]
 pub fn search_archive(bytes: &[u8], query: &str) -> Result<JsValue, JsValue> {
     skopos_core::search::search_archive(bytes, query)
@@ -1486,7 +1485,7 @@ pub fn search_archive(bytes: &[u8], query: &str) -> Result<JsValue, JsValue> {
 
 /// Searches current documents and zero or more `.skopos.jsonl.zst` archives
 /// together, highlighting which hits are `current` and which live only in
-/// `archive`. Prototype for the 0.3 compaction plan.
+/// `archive`.
 #[wasm_bindgen(unchecked_return_type = "SearchResult")]
 pub fn search(
     #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
@@ -1499,8 +1498,14 @@ pub fn search(
         .ok_or_else(|| type_error("docs must be a list of documents"))?;
     let mut s = skopos_core::search::Search::new(query);
     if !archives.is_undefined() && !archives.is_null() {
+        if !Array::is_array(&archives) {
+            return Err(type_error("archives must be a list of Uint8Array values"));
+        }
         let list = Array::from(&archives);
         for item in list.iter() {
+            if !item.is_instance_of::<Uint8Array>() {
+                return Err(type_error("each archive must be a Uint8Array"));
+            }
             let bytes = Uint8Array::new(&item).to_vec();
             s.add_archive(bytes.as_slice())
                 .map_err(|e| type_error(&e))?;

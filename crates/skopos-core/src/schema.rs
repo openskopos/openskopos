@@ -337,7 +337,7 @@ fn advise(
             let value = e.instance.as_str().unwrap_or_default();
             let hint = match segments {
                 [] | ["$schema"] => format!(
-                    "This tool reads format 0.2. If the document is format 0.2, set $schema to {SCHEMA_URL}."
+                    "This tool reads format 0.2 and 0.3. Set $schema to {SCHEMA_URL} or {DRAFT_0_3_SCHEMA_URL}."
                 ),
                 ["items", _, "id"] => match (parse_item_id(value), item_type) {
                     (Some(_), Some(t)) => format!(

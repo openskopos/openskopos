@@ -1,26 +1,26 @@
-//! Search current documents and compressed archives (prototype for the 0.3
-//! compaction plan, not released).
+//! Search current documents and compressed archives.
 //!
 //! An archive is JSON Lines compressed with Zstandard (`.skopos.jsonl.zst`):
-//! one document per line, across one or more Zstandard frames.
+//! one document per line, across one or more Zstandard frames, ordered from
+//! oldest to newest version per artifact.
 //! [`Search`] accumulates both current documents ([`Search::add_doc`] /
 //! [`Search::add_docs`]) and archived documents ([`Search::add_archive`] /
 //! [`Search::add_lines`]) as a stream, keeping memory proportional to the
-//! distinct items seen rather than the full documents.
+//! distinct matching items (plus current-document items) rather than the full
+//! archive.
 //!
 //! Each matching item appears once in [`SearchResult::hits`], tagged with its
 //! [`Source`] (`current` or `archive`), its latest known version and status,
 //! and whether the query matched only an earlier version (`matched_version`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Maximum Zstandard window size accepted when streaming an archive (8 MiB,
-/// matching the 0.3 compaction plan). Larger windows (such as `--long=27`)
-/// can exhaust WASM memory.
+/// Maximum Zstandard window size accepted when streaming an archive (8 MiB).
+/// Larger windows (such as `--long=27`) can exhaust WebAssembly memory.
 pub const MAX_WINDOW_SIZE: u64 = 8 * 1024 * 1024;
 
 /// Where the latest version of a matching item lives.
@@ -88,6 +88,20 @@ struct Doc {
 }
 
 #[derive(Deserialize)]
+struct Resolution {
+    #[serde(default)]
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Evidence {
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    snippet: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Item {
     #[serde(default)]
     id: String,
@@ -97,11 +111,39 @@ struct Item {
     status: String,
     #[serde(default)]
     text: String,
-    #[serde(flatten)]
-    rest: HashMap<String, Value>,
+    #[serde(default)]
+    rationale: Option<String>,
+    #[serde(default)]
+    detail: Option<String>,
+    #[serde(default)]
+    definition: Option<String>,
+    #[serde(default)]
+    mitigation: Option<String>,
+    #[serde(default)]
+    reason: Option<String>,
+    #[serde(default)]
+    answer: Option<String>,
+    #[serde(default)]
+    suggestion: Option<String>,
+    #[serde(default)]
+    verification: Option<String>,
+    #[serde(default)]
+    aliases: Vec<String>,
+    #[serde(default)]
+    code_names: Vec<String>,
+    #[serde(default)]
+    alternatives: Vec<String>,
+    #[serde(default)]
+    consequences: Vec<String>,
+    #[serde(default)]
+    acceptance_criteria: Vec<String>,
+    #[serde(default)]
+    resolution: Option<Resolution>,
+    #[serde(default)]
+    evidence: Vec<Evidence>,
 }
 
-/// String fields on an item searched in addition to `text`.
+/// String fields on a `Value` item searched in addition to `text`.
 const STRING_FIELDS: [&str; 8] = [
     "rationale",
     "detail",
@@ -113,7 +155,7 @@ const STRING_FIELDS: [&str; 8] = [
     "verification",
 ];
 
-/// String-array fields on an item searched in addition to `text`.
+/// String-array fields on a `Value` item searched in addition to `text`.
 const LIST_FIELDS: [&str; 5] = [
     "aliases",
     "code_names",
@@ -122,41 +164,116 @@ const LIST_FIELDS: [&str; 5] = [
     "acceptance_criteria",
 ];
 
-fn contains(hay: &str, needle_lower: &str) -> bool {
-    hay.to_lowercase().contains(needle_lower)
+/// Case-insensitive substring check. Uses zero-allocation byte scanning when
+/// `needle_lower` is ASCII, falling back to Unicode lowercasing otherwise.
+fn contains(hay: &str, needle_lower: &str, ascii_needle: bool) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if ascii_needle {
+        let nb = needle_lower.as_bytes();
+        let hb = hay.as_bytes();
+        if nb.len() > hb.len() {
+            return false;
+        }
+        let first_lo = nb[0];
+        let first_hi = first_lo.to_ascii_uppercase();
+        let end = hb.len() - nb.len();
+        let mut i = 0;
+        while i <= end {
+            let b = hb[i];
+            if (b == first_lo || b == first_hi) && hb[i..i + nb.len()].eq_ignore_ascii_case(nb) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    } else {
+        hay.to_lowercase().contains(needle_lower)
+    }
 }
 
-fn item_matches(it: &Item, q: &str) -> bool {
-    if contains(&it.text, q) {
+fn item_matches(it: &Item, q: &str, ascii: bool) -> bool {
+    if contains(&it.text, q, ascii) {
+        return true;
+    }
+    for s in [
+        &it.rationale,
+        &it.detail,
+        &it.definition,
+        &it.mitigation,
+        &it.reason,
+        &it.answer,
+        &it.suggestion,
+        &it.verification,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if contains(s, q, ascii) {
+            return true;
+        }
+    }
+    for list in [
+        &it.aliases,
+        &it.code_names,
+        &it.alternatives,
+        &it.consequences,
+        &it.acceptance_criteria,
+    ] {
+        if list.iter().any(|s| contains(s, q, ascii)) {
+            return true;
+        }
+    }
+    if let Some(note) = it.resolution.as_ref().and_then(|r| r.note.as_deref()) {
+        if contains(note, q, ascii) {
+            return true;
+        }
+    }
+    for ev in &it.evidence {
+        if ev.text.as_deref().is_some_and(|s| contains(s, q, ascii))
+            || ev.snippet.as_deref().is_some_and(|s| contains(s, q, ascii))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn value_item_matches(it: &serde_json::Map<String, Value>, q: &str, ascii: bool) -> bool {
+    if it
+        .get("text")
+        .and_then(Value::as_str)
+        .is_some_and(|s| contains(s, q, ascii))
+    {
         return true;
     }
     for f in STRING_FIELDS {
-        if matches!(it.rest.get(f), Some(Value::String(s)) if contains(s, q)) {
+        if matches!(it.get(f), Some(Value::String(s)) if contains(s, q, ascii)) {
             return true;
         }
     }
     for f in LIST_FIELDS {
-        if let Some(Value::Array(list)) = it.rest.get(f) {
+        if let Some(Value::Array(list)) = it.get(f) {
             if list
                 .iter()
-                .any(|v| matches!(v, Value::String(s) if contains(s, q)))
+                .any(|v| matches!(v, Value::String(s) if contains(s, q, ascii)))
             {
                 return true;
             }
         }
     }
-    if let Some(Value::Object(res)) = it.rest.get("resolution") {
-        if matches!(res.get("note"), Some(Value::String(s)) if contains(s, q)) {
+    if let Some(Value::Object(res)) = it.get("resolution") {
+        if matches!(res.get("note"), Some(Value::String(s)) if contains(s, q, ascii)) {
             return true;
         }
     }
-    if let Some(Value::Array(ev)) = it.rest.get("evidence") {
+    if let Some(Value::Array(ev)) = it.get("evidence") {
         for e in ev {
             if let Some(obj) = e.as_object() {
-                if matches!(obj.get("text"), Some(Value::String(s)) if contains(s, q)) {
-                    return true;
-                }
-                if matches!(obj.get("snippet"), Some(Value::String(s)) if contains(s, q)) {
+                if matches!(obj.get("text"), Some(Value::String(s)) if contains(s, q, ascii))
+                    || matches!(obj.get("snippet"), Some(Value::String(s)) if contains(s, q, ascii))
+                {
                     return true;
                 }
             }
@@ -185,8 +302,14 @@ struct ItemState {
 /// archives with [`Self::add_archive`] or [`Self::add_lines`], in any order.
 /// Call [`Self::finish`] to obtain deduplicated [`SearchResult`] hits that
 /// distinguish `current` from `archive` and reflect each item's latest version.
+///
+/// When an archive has versions of the same artifact out of order (newer
+/// non-matching version before an older matching version), `add_lines` keeps a
+/// bounded reference to the newest skipped line per artifact only if an older
+/// version later matches, so results stay accurate regardless of line order.
 pub struct Search {
     query: String,
+    ascii_query: bool,
     prefilter: bool,
     documents: u64,
     documents_parsed: u64,
@@ -196,7 +319,7 @@ pub struct Search {
     artifact_latest: HashMap<String, (u64, Source)>,
     /// Artifacts that currently have at least one matched item, for O(1)
     /// lookup in the streaming prefilter path.
-    matched_artifacts: std::collections::HashSet<String>,
+    matched_artifacts: HashSet<String>,
     items: HashMap<(String, String), ItemState>,
 }
 
@@ -204,33 +327,75 @@ impl Search {
     /// Starts a new search for `query` (case-insensitive substring match).
     pub fn new(query: &str) -> Self {
         let q = query.trim().to_lowercase();
+        let ascii_query = q.is_ascii();
         // Raw JSON-line prefilter is safe only when the query is ASCII and
         // contains no characters that JSON escapes (`"`, `\`, control chars).
         // Non-ASCII queries disable the prefilter so `\uXXXX` escapes match.
         let prefilter = !q.is_empty()
-            && q.is_ascii()
+            && ascii_query
             && !q.chars().any(|c| c == '"' || c == '\\' || c.is_control());
         Self {
             query: q,
+            ascii_query,
             prefilter,
             documents: 0,
             documents_parsed: 0,
             items_scanned: 0,
             artifact_latest: HashMap::new(),
-            matched_artifacts: std::collections::HashSet::new(),
+            matched_artifacts: HashSet::new(),
             items: HashMap::new(),
         }
     }
 
-    /// Adds a single current (non-archived) document.
+    /// Adds a single current (non-archived) document directly from `&Value`
+    /// without cloning the document tree.
     pub fn add_doc(&mut self, doc: &Value) -> Result<(), String> {
         if self.query.is_empty() {
             return Ok(());
         }
-        let parsed: Doc = serde_json::from_value(doc.clone()).map_err(|e| e.to_string())?;
+        let Some(obj) = doc.as_object() else {
+            return Err("document is not a JSON object".into());
+        };
         self.documents += 1;
         self.documents_parsed += 1;
-        self.ingest_doc(parsed, Source::Current);
+        let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
+        let version = obj
+            .get("version")
+            .and_then(crate::whole_number)
+            .unwrap_or(0);
+        if id.is_empty() || version == 0 {
+            return Ok(());
+        }
+        self.record_artifact_version(id, version, Source::Current);
+        for item_val in obj
+            .get("items")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(m) = item_val.as_object() else {
+                continue;
+            };
+            let item_id = m.get("id").and_then(Value::as_str).unwrap_or("");
+            if item_id.is_empty() {
+                continue;
+            }
+            self.items_scanned += 1;
+            let matched = value_item_matches(m, &self.query, self.ascii_query);
+            let item_type = m.get("type").and_then(Value::as_str).unwrap_or("");
+            let status = m.get("status").and_then(Value::as_str).unwrap_or("");
+            let text = m.get("text").and_then(Value::as_str).unwrap_or("");
+            self.record_item(
+                id,
+                version,
+                Source::Current,
+                item_id,
+                item_type,
+                status,
+                text,
+                matched,
+            );
+        }
         Ok(())
     }
 
@@ -253,27 +418,42 @@ impl Search {
     }
 
     /// Streams plain JSON Lines as archived documents.
-    pub fn add_lines<R: BufRead>(&mut self, lines: R) -> Result<(), String> {
+    pub fn add_lines<R: BufRead>(&mut self, mut lines: R) -> Result<(), String> {
         if self.query.is_empty() {
             return Ok(());
         }
-        for line in lines.lines() {
-            let line = line.map_err(|e| e.to_string())?;
-            if line.is_empty() {
+        // Track the newest non-matching line per artifact only when versions
+        // arrive out of order (a higher version seen before a lower version
+        // that matches). Normally archives are sorted oldest-to-newest, so if
+        // we see a higher version first and later match a lower version of the
+        // same artifact, we parse the deferred newest line to refresh status/text.
+        let mut skipped_newest: HashMap<String, (u64, String)> = HashMap::new();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let read = lines.read_line(&mut line).map_err(|e| e.to_string())?;
+            if read == 0 {
+                break;
+            }
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            if trimmed.is_empty() {
                 continue;
             }
             self.documents += 1;
-            // Track artifact version and item updates even when a newer
-            // version no longer contains the query word, if we already have a
-            // matching item in this artifact.
-            let line_has_query = !self.prefilter || contains(&line, &self.query);
+            let line_has_query =
+                !self.prefilter || contains(trimmed, &self.query, self.ascii_query);
             if !line_has_query {
-                // Fast skip when this artifact has no matched items; still
-                // update `artifact_latest` so removal detection stays accurate
-                // regardless of line order.
-                if let Some((art, ver)) = peek_id_and_version(&line) {
+                if let Some((art, ver)) = peek_id_and_version(trimmed) {
                     self.record_artifact_version(&art, ver, Source::Archive);
                     if !self.matched_artifacts.contains(&art) {
+                        // Only keep the single highest skipped version for this
+                        // artifact in case an older matching version appears later.
+                        let replace = skipped_newest
+                            .get(&art)
+                            .is_none_or(|(prev_v, _)| ver > *prev_v);
+                        if replace {
+                            skipped_newest.insert(art, (ver, trimmed.to_string()));
+                        }
                         continue;
                     }
                 } else {
@@ -281,8 +461,24 @@ impl Search {
                 }
             }
             self.documents_parsed += 1;
-            let doc: Doc = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+            let doc: Doc = serde_json::from_str(trimmed).map_err(|e| e.to_string())?;
+            let art_id = doc.id.clone();
+            let doc_ver = doc.version;
+            let had_hit = self.matched_artifacts.contains(&art_id);
             self.ingest_doc(doc, Source::Archive);
+            // If this artifact just got its first hit and we previously skipped
+            // a *newer* non-matching version of it, parse that newer version now
+            // so the hit reflects its actual latest status/text/removal state.
+            if !had_hit && self.matched_artifacts.contains(&art_id) {
+                if let Some((newer_v, newer_line)) = skipped_newest.remove(&art_id) {
+                    if newer_v > doc_ver {
+                        self.documents_parsed += 1;
+                        let newer_doc: Doc =
+                            serde_json::from_str(&newer_line).map_err(|e| e.to_string())?;
+                        self.ingest_doc(newer_doc, Source::Archive);
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -291,12 +487,72 @@ impl Search {
         if artifact.is_empty() || version == 0 {
             return;
         }
-        let entry = self
-            .artifact_latest
-            .entry(artifact.to_string())
-            .or_insert((version, source));
-        if version > entry.0 || (version == entry.0 && source == Source::Current) {
-            *entry = (version, source);
+        if let Some(entry) = self.artifact_latest.get_mut(artifact) {
+            if version > entry.0 || (version == entry.0 && source == Source::Current) {
+                *entry = (version, source);
+            }
+        } else {
+            self.artifact_latest
+                .insert(artifact.to_string(), (version, source));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_item(
+        &mut self,
+        doc_id: &str,
+        doc_version: u64,
+        source: Source,
+        item_id: &str,
+        item_type: &str,
+        status: &str,
+        text: &str,
+        matched: bool,
+    ) {
+        // Track every item of current documents (small set) so later archived
+        // versions that match an old word still know the item's current text
+        // and status; for archives, only allocate on a match or an
+        // already-tracked item.
+        let key = (doc_id.to_string(), item_id.to_string());
+        if source == Source::Archive && !matched && !self.items.contains_key(&key) {
+            return;
+        }
+        let entry = self.items.entry(key).or_insert_with(|| ItemState {
+            latest_version: 0,
+            latest_source: source,
+            item_type: String::new(),
+            status: String::new(),
+            text: String::new(),
+            matched_version: None,
+            matched_source: None,
+            matched_versions: Vec::new(),
+        });
+        if doc_version > entry.latest_version
+            || (doc_version == entry.latest_version && source == Source::Current)
+        {
+            entry.latest_version = doc_version;
+            entry.latest_source = source;
+            entry.item_type.clear();
+            entry.item_type.push_str(item_type);
+            entry.status.clear();
+            entry.status.push_str(status);
+            entry.text.clear();
+            entry.text.push_str(text);
+        }
+        if matched {
+            if !self.matched_artifacts.contains(doc_id) {
+                self.matched_artifacts.insert(doc_id.to_string());
+            }
+            if !entry.matched_versions.contains(&doc_version) {
+                entry.matched_versions.push(doc_version);
+            }
+            let newer_match = entry.matched_version.is_none_or(|mv| {
+                doc_version > mv || (doc_version == mv && source == Source::Current)
+            });
+            if newer_match {
+                entry.matched_version = Some(doc_version);
+                entry.matched_source = Some(source);
+            }
         }
     }
 
@@ -310,48 +566,17 @@ impl Search {
                 continue;
             }
             self.items_scanned += 1;
-            let matched = item_matches(&it, &self.query);
-            let key = (doc.id.clone(), it.id.clone());
-            // Track every item of current documents (small set) so later
-            // archived versions that match an old word still know the item's
-            // current text and status; for archives, only allocate on a match
-            // or an already-tracked item.
-            if source == Source::Archive && !matched && !self.items.contains_key(&key) {
-                continue;
-            }
-            let entry = self.items.entry(key).or_insert_with(|| ItemState {
-                latest_version: 0,
-                latest_source: source,
-                item_type: String::new(),
-                status: String::new(),
-                text: String::new(),
-                matched_version: None,
-                matched_source: None,
-                matched_versions: Vec::new(),
-            });
-            // Update latest known version/state (preferring Current on ties).
-            if doc.version > entry.latest_version
-                || (doc.version == entry.latest_version && source == Source::Current)
-            {
-                entry.latest_version = doc.version;
-                entry.latest_source = source;
-                entry.item_type = it.item_type;
-                entry.status = it.status;
-                entry.text = it.text;
-            }
-            if matched {
-                self.matched_artifacts.insert(doc.id.clone());
-                if !entry.matched_versions.contains(&doc.version) {
-                    entry.matched_versions.push(doc.version);
-                }
-                let newer_match = entry.matched_version.is_none_or(|mv| {
-                    doc.version > mv || (doc.version == mv && source == Source::Current)
-                });
-                if newer_match {
-                    entry.matched_version = Some(doc.version);
-                    entry.matched_source = Some(source);
-                }
-            }
+            let matched = item_matches(&it, &self.query, self.ascii_query);
+            self.record_item(
+                &doc.id,
+                doc.version,
+                source,
+                &it.id,
+                &it.item_type,
+                &it.status,
+                &it.text,
+                matched,
+            );
         }
     }
 
@@ -524,10 +749,6 @@ pub fn search_all<R: Read>(
     query: &str,
 ) -> Result<SearchResult, String> {
     let mut s = Search::new(query);
-    // Feed archives first, then current docs so even if a query only matched
-    // an older archived version, current docs update its latest version/status
-    // and removal state; feeding in reverse order also works, because
-    // `add_lines` parses lines for artifacts that already have hits.
     for archive in archives {
         s.add_archive(archive)?;
     }

@@ -12,7 +12,7 @@
 //!   their IDs, so reference strings keep working.
 //! - When a kind has several artifacts, the draft is a new artifact. Its
 //!   items get new IDs and a `derived_from` ref to the item they come from,
-//!   and each source artifact is an `input` parent.
+//!   and each source artifact is a `replaces` parent.
 //! - Terms of every artifact go to the glossary draft. Two terms with the
 //!   same name and definition collapse into one, keeping `accepted` over
 //!   `proposed`, combining `aliases`, `code_names` and `evidence`, and
@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::history::{history, ItemState, Warning};
+use crate::history::{history_refs, ItemState, Warning};
 use crate::Problem;
 
 /// Options for [`compact`].
@@ -289,7 +289,7 @@ impl ParticipantTable {
             if id.is_empty() {
                 continue;
             }
-            if let Some(n) = id.strip_prefix('P').and_then(|s| s.parse::<u64>().ok()) {
+            if let Some(n) = crate::parse_participant_id(id) {
                 t.next_num = t.next_num.max(n);
             }
             t.used_ids.insert(id.to_string());
@@ -352,7 +352,7 @@ impl ParticipantTable {
         if let Some(old) = obj
             .get("approver")
             .and_then(Value::as_str)
-            .filter(|v| is_participant_id(v))
+            .filter(|v| crate::parse_participant_id(v).is_some())
             .map(str::to_string)
         {
             if let Some(new_id) = self.remap(source_doc, &old) {
@@ -390,13 +390,6 @@ impl ParticipantTable {
     }
 }
 
-fn is_participant_id(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix('P') else {
-        return false;
-    };
-    !rest.is_empty() && !rest.starts_with('0') && rest.bytes().all(|b| b.is_ascii_digit())
-}
-
 /// Compacts documents. See the [module](self) documentation.
 ///
 /// `new_id` gives the ID of each new artifact; the CLI and the WebAssembly
@@ -420,15 +413,9 @@ pub fn compact(
     new_id: &mut dyn FnMut() -> String,
 ) -> Result<Compaction, Problem> {
     // Run history over the compacted area plus any read-only context documents
-    // so cross-area `supersedes` links are respected.
-    let h = if options.context.is_empty() {
-        history(docs)
-    } else {
-        let mut combined = Vec::with_capacity(docs.len() + options.context.len());
-        combined.extend_from_slice(docs);
-        combined.extend_from_slice(options.context);
-        history(&combined)
-    };
+    // without cloning any document Values.
+    let combined: Vec<&Value> = docs.iter().chain(options.context.iter()).collect();
+    let h = history_refs(&combined);
     let state: BTreeMap<&str, ItemState> =
         h.items.iter().map(|i| (i.key.as_str(), i.state)).collect();
     // An item is superseded for compaction only if at least one *accepted*
@@ -615,14 +602,16 @@ pub fn compact(
                 let before = kept[idx].item.clone();
                 if let (Some(dst), Some(src)) = (kept[idx].item.as_object_mut(), c.item.as_object())
                 {
-                    if s(&Value::Object(dst.clone()), "status") == "proposed"
+                    if dst.get("status").and_then(Value::as_str) == Some("proposed")
                         && s(&c.item, "status") == "accepted"
                     {
                         dst.insert("status".into(), Value::String("accepted".into()));
                     }
-                    if s(&Value::Object(dst.clone()), "detail").trim().is_empty()
-                        && !detail.is_empty()
-                    {
+                    let dst_detail_empty = dst
+                        .get("detail")
+                        .and_then(Value::as_str)
+                        .is_none_or(|d| d.trim().is_empty());
+                    if dst_detail_empty && !detail.is_empty() {
                         if let Some(d) = src.get("detail") {
                             dst.insert("detail".into(), d.clone());
                         }
@@ -671,7 +660,19 @@ pub fn compact(
         .copied()
         .chain(members.keys().copied())
         .collect();
-    let has_glossary_conflicts = conflict_names.values().any(|pos| pos.len() >= 2);
+    // Only trigger a glossary draft for conflicts that involve at least one
+    // term pulled in from another artifact (or when multiple glossaries fold);
+    // do not disturb a single unchanged glossary on its own.
+    let single_glossary_id = kinds
+        .get("glossary")
+        .filter(|v| v.len() == 1)
+        .map(|v| s(v[0], "id"));
+    let has_new_glossary_conflicts = match (members.get("glossary"), single_glossary_id) {
+        (Some(entries), Some(gid)) => conflict_names.values().any(|positions| {
+            positions.len() >= 2 && positions.iter().any(|&p| s(entries[p].doc, "id") != gid)
+        }),
+        _ => conflict_names.values().any(|pos| pos.len() >= 2),
+    };
     for kind in all_kinds {
         let sources: Vec<&Value> = kinds.get(kind).cloned().unwrap_or_default();
         let carried = members.remove(kind).unwrap_or_default();
@@ -685,7 +686,8 @@ pub fn compact(
                 && carried
                     .iter()
                     .all(|c| s(c.doc, "id") == src_id && c.extra_sources.is_empty());
-            same_items && !(kind == "glossary" && (glossary_term_changed || has_glossary_conflicts))
+            same_items
+                && !(kind == "glossary" && (glossary_term_changed || has_new_glossary_conflicts))
         } else {
             false
         };
@@ -1103,35 +1105,24 @@ fn write_draft(
     // new artifact, and `input` parent for any other artifact whose items
     // (such as terms) were carried into this draft.
     let mut parent_links: Vec<(&str, &str, u64, &str, &str)> = Vec::new();
+    let mut seen_art_ver: BTreeSet<(&str, u64)> = BTreeSet::new();
     for d in &plan.sources {
-        if Some(s(d, "id")) != plan.continues.map(|c| s(c, "id")) {
-            parent_links.push((
-                "replaces",
-                s(d, "id"),
-                version_of(d),
-                s(d, "kind"),
-                s(d, "title"),
-            ));
+        let art = s(d, "id");
+        let ver = version_of(d);
+        if Some(art) != plan.continues.map(|c| s(c, "id")) && seen_art_ver.insert((art, ver)) {
+            parent_links.push(("replaces", art, ver, s(d, "kind"), s(d, "title")));
         }
     }
     for c in &plan.carried {
         let art = s(c.doc, "id");
         let ver = version_of(c.doc);
-        if art != plan.artifact
-            && !parent_links
-                .iter()
-                .any(|(_, a, v, _, _)| *a == art && *v == ver)
-        {
+        if art != plan.artifact && seen_art_ver.insert((art, ver)) {
             parent_links.push(("input", art, ver, s(c.doc, "kind"), s(c.doc, "title")));
         }
         for (ed, _) in &c.extra_sources {
             let eart = s(ed, "id");
             let ever = version_of(ed);
-            if eart != plan.artifact
-                && !parent_links
-                    .iter()
-                    .any(|(_, a, v, _, _)| *a == eart && *v == ever)
-            {
+            if eart != plan.artifact && seen_art_ver.insert((eart, ever)) {
                 parent_links.push(("input", eart, ever, s(ed, "kind"), s(ed, "title")));
             }
         }
@@ -1141,19 +1132,25 @@ fn write_draft(
         .or_insert(json!([]))
         .as_array_mut()
         .expect("parents is a list");
+    let mut existing_parents: BTreeSet<(String, String, u64)> = parents
+        .iter()
+        .map(|q| {
+            (
+                s(q, "rel").to_string(),
+                s(q, "artifact").to_string(),
+                version_of(q),
+            )
+        })
+        .collect();
     for (rel, artifact, version, kind, title) in parent_links {
+        if !existing_parents.insert((rel.to_string(), artifact.to_string(), version)) {
+            continue;
+        }
         let mut p = json!({"rel": rel, "artifact": artifact, "version": version, "kind": kind});
         if !title.is_empty() {
             p["title"] = title.into();
         }
-        let exists = parents.iter().any(|q| {
-            s(q, "rel") == rel
-                && s(q, "artifact") == artifact
-                && q.get("version") == p.get("version")
-        });
-        if !exists {
-            parents.push(p);
-        }
+        parents.push(p);
     }
     if parents.is_empty() {
         o.remove("parents");

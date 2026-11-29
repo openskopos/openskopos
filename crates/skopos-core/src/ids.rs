@@ -120,29 +120,25 @@ fn assign_ids_inner(
 
     let mut problems = vec![];
 
-    // 1. Document `id` (only when `new_artifact_id` is supplied and `id` is missing).
-    let mut artifact_id: Option<String> = None;
-    if let Some(gen_id) = new_artifact_id {
-        if is_missing_id(obj.get("id")) {
-            // If this document has a `previous_version` parent with an artifact ID,
-            // reuse that artifact ID so we never accidentally fork an artifact chain.
-            let prev_artifact = obj
-                .get("parents")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .find(|p| p.get("rel").and_then(Value::as_str) == Some("previous_version"))
-                .and_then(|p| p.get("artifact"))
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_string);
-            let candidate = prev_artifact.unwrap_or_else(gen_id);
-            if candidate.trim().is_empty() {
-                problems.push(Problem::new("/id", "could not generate a document ID"));
-            } else {
-                artifact_id = Some(candidate);
-            }
-        }
+    // 1. Check whether document `id` is missing; defer generating a new random
+    // ID until after all validations pass so stateful generators are not called
+    // on invalid documents.
+    let mut needs_artifact_id = false;
+    let mut prev_artifact_id: Option<String> = None;
+    if new_artifact_id.is_some() && is_missing_id(obj.get("id")) {
+        needs_artifact_id = true;
+        // If this document has a `previous_version` parent with an artifact ID,
+        // reuse that artifact ID so we never accidentally fork an artifact chain.
+        prev_artifact_id = obj
+            .get("parents")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|p| p.get("rel").and_then(Value::as_str) == Some("previous_version"))
+            .and_then(|p| p.get("artifact"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string);
     }
 
     // 2. Participant IDs (`P1`, `P2`, ...).
@@ -284,6 +280,23 @@ fn assign_ids_inner(
     if !problems.is_empty() {
         return Err(problems);
     }
+
+    // Generate the missing document ID only now that validation passed.
+    let artifact_id: Option<String> = if needs_artifact_id {
+        let candidate = match prev_artifact_id {
+            Some(prev) => prev,
+            None => new_artifact_id.expect("checked above")(),
+        };
+        if candidate.trim().is_empty() {
+            return Err(vec![Problem::new(
+                "/id",
+                "could not generate a document ID",
+            )]);
+        }
+        Some(candidate)
+    } else {
+        None
+    };
 
     // Compute new participant IDs.
     let mut participants = vec![];
@@ -638,9 +651,18 @@ mod tests {
             "items": [{"type": "wish"}, {"text": "x"}, {"type": "goal"}]
         });
         let before = doc.clone();
-        let problems = assign_ids_with(&mut doc, &mut || "pa_shouldnotwrite1".into()).unwrap_err();
+        let mut calls = 0usize;
+        let problems = assign_ids_with(&mut doc, &mut || {
+            calls += 1;
+            "pa_shouldnotwrite1".into()
+        })
+        .unwrap_err();
         let paths: Vec<_> = problems.iter().map(|p| p.path.as_str()).collect();
         assert_eq!(paths, ["/items/0/type", "/items/1/type"]);
+        assert_eq!(
+            calls, 0,
+            "generator must not be called when validation fails"
+        );
         assert_eq!(doc, before);
     }
 
