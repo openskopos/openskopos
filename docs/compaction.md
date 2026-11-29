@@ -1,99 +1,121 @@
 # Compaction
 
-Over the life of a project, decision records grow fast. A spec picks up
+Over the life of a project, decision records grow fast. A spec collects new
 versions, rejected ideas stay in the file, questions get answered, and
-assumptions get refuted. Two teams or two agent runs can also produce separate
+assumptions get refuted. Two teams or two agent runs can also write separate
 specs for the same area of the product.
 
-After a few months, reading the folder becomes hard. A new coworker or an AI
-agent opening the repository has to trace across versions and parallel files
-just to learn what the team currently agrees on. Deleting old files would solve
-the clutter, but you would lose the reason behind past choices and break old
-references in commits, tickets, and code.
+After a few months, reading the folder is hard. A new coworker or an AI coding
+agent opening the repository must read across many versions and parallel files
+just to learn which rules apply today. Deleting old files removes the clutter,
+but it destroys the reasons behind past choices and breaks references in
+commits, tickets, and code.
 
-Compaction solves this tension. It folds the documents of one area into one
-clean current draft per kind, plus one glossary draft for terms. Your team
-reviews those drafts, resolves any conflicts, and continues working from the
-clean result. Meanwhile, the old versions stay untouched in the archive, every
-past decision stays searchable, and every old reference string still traces
-forward to where the item lives now.
+Compaction solves this problem. It folds all documents for one area into one
+clean current draft for each document kind, plus one glossary draft for terms.
+Your team reviews those drafts, resolves any conflicts, and keeps working from
+the clean files. The old versions stay unchanged in the archive, every past
+decision stays searchable, and every old reference string still traces forward
+to where the item lives now.
 
-Compaction is a prototype for format 0.3. It only writes drafts and never
-deletes or moves your existing files.
+Compaction writes drafts into an output folder and never moves or deletes your
+existing files.
+
+## Why local compaction beats harness compaction
+
+If you want coding agents to make good choices, they need reliable access to
+your team's decisions with full history. Loading dozens of old versions into a
+session fills the context window quickly. When that happens, the coding harness
+runs its own context compaction to summarize the conversation and keep going.
+
+Relying on harness compaction to remember team decisions is risky. A harness
+summarizes to save tokens and finish the current task, so nuances, rejected
+options, who decided what, and exact replacement links can disappear from the
+summary. That summary also disappears when the session ends.
+
+Local `skopos` compaction gives your team a better setup:
+
+- The current rules live in one clean set of files in the repository, so every
+  person and every coding agent starts from the same accepted decisions.
+- Full history stays intact and searchable in the archive whenever an engineer
+  or an agent needs to check why an older decision changed.
+- Compaction follows fixed rules and checks every output against the schema.
+  Each carried item links back to its source item, so nothing depends on a
+  lossy summary.
 
 ## When to compact (and when to skip it)
 
 Run compaction when an area has enough history that the current rules are hard
-to read at a glance:
+to read quickly:
 
-- A spec has accumulated many rejected decisions, answered questions, resolved
-  critiques, or refuted assumptions.
-- Parallel work has left two or more documents of the same kind in one area.
-- Terms are scattered across several specs and should live together in one
-  glossary.
+- A spec has many rejected decisions, answered questions, resolved critiques,
+  or refuted assumptions.
+- Parallel work left two or more documents of the same kind in one area.
+- Terms are spread across several specs and belong in one shared glossary.
 
-Skip compaction while work is still in flight:
+Skip compaction while work is still open:
 
-- An artifact in the area still has an open `draft` version. Compaction stops
-  until every artifact's latest version is `final`.
+- An artifact in the area still has a `draft` as its latest version. Compaction
+  stops with an error until every artifact's latest version is `final`.
 - Your documents are small and clear, with one file per kind and little old
-  history. Compaction skips unchanged kinds automatically, so there is nothing
-  to gain yet.
+  history. Compaction skips unchanged kinds automatically.
 
 ## The simplest case: cleaning up one artifact
 
-Start with the most common case. One area has a single spec that has gone
-through three versions. Version 3 still carries a rejected decision (`D1`), an
-answered question (`Q1`), and a term (`T1`) alongside the current requirements
+Start with the most common case. One area has a single spec that went through
+three versions. Version 3 still contains a rejected decision (`D1`), an
+answered question (`Q1`), and a term (`T1`) next to the current requirements
 and open questions.
 
 Running `skopos compact` writes version 4 of the same spec as a draft:
 
 ![Version 3 of a spec becomes version 4 of the same artifact, with only the current items and the same item IDs.](images/compaction-continue.svg)
 
-Look at what stays stable in this case:
+Here is what stays stable:
 
-- The artifact keeps its ID, and every kept item keeps its ID (`FR2`, `FR3`,
-  `Q2`). Reference strings in commits, tickets, and code (`pa_4Hs8…#FR3`) keep
-  working with no edits.
-- `id_counters` is raised to the highest number seen across all versions, so
-  removed IDs are never reused.
-- Version 4 records both `previous_version` and `replaces` pointing to version
-  3. That `replaces` parent tells `skopos history` that version 4 is a
-  compaction. Rejected items keep their `rejected` state in history, answered
-  questions and other finished items keep their last state (`in_force` or
-  `proposed`), and terms moved into the glossary become `carried`. None of them
-  look like accidental deletions (`dropped`).
+- The spec keeps its artifact ID, and every kept item keeps its item ID (`FR2`,
+  `FR3`, `Q2`). Reference strings in commits, tickets, and code
+  (`pa_4Hs8…#FR3`) keep working with no edits.
+- The `id_counters` field is set to the highest number used across all
+  versions, so removed IDs are never given to new items later.
+- In its `parents` list, version 4 adds a `previous_version` entry pointing to
+  version 3 and a `replaces` entry pointing to version 3. That `replaces` entry
+  tells `skopos history` that version 4 was created by compaction. As a result,
+  rejected items keep their `rejected` state in history, answered questions and
+  other finished items keep their last state (`in_force` or `proposed`), and
+  terms moved to the glossary show as `carried`. None of them appear as
+  accidental deletions (`dropped`).
 
-If a single artifact loses no items, receives no terms, and has no changes, no
-draft is written and it is listed under `unchanged`.
+If a single artifact loses no items, gets no new terms, and has no changes,
+compaction writes no draft for it and lists it under `unchanged`.
 
 ## Folding several documents of the same kind
 
-When parallel sessions or separate teams have left two or more artifacts of the
+When parallel sessions or separate teams leave two or more artifacts of the
 same kind in one area, compaction folds their current items into a new version 1
 draft:
 
 ![Two specs fold into a new artifact. Each item gets a new ID and a derived_from ref, and refs between items are rewritten.](images/compaction-fold.svg)
 
-Because items from several artifacts are combined, compaction handles the
-cross-document plumbing for you:
+Because items from several artifacts are combined into one new file, compaction
+updates the links and metadata automatically:
 
-- Parents: Each folded artifact becomes a `replaces` parent on the new draft.
-  `skopos history` treats the old artifacts as retired and marks their carried
-  items as `carried`.
-- Provenance: Every carried item gets a new ID and a `derived_from` ref pointing
-  to its original artifact, version, and item ID.
-- Rewritten refs: Refs between carried items are updated to the new artifact and
-  new IDs (`FR1` now refines `D2`). Refs into unchanged artifacts or outside the
-  area stay intact. `supersedes` refs keep pointing at the original superseded
-  item. Other refs to left-out items are removed.
-- Participants: Participant tables (`P1`, `P2`, ...) are merged by name and
-  kind. Participant IDs in `proposed_by`, `decided_by`, `owner`, `approver`,
-  `resolution.decided_by`, and `evidence[].speaker` are remapped so people are
-  never mixed up across artifacts.
-- Critique targets: Open critiques whose `target` names a carried item have
-  their `target` rewritten to the new artifact and item ID.
+- Parents: In the new draft's `parents` list, each folded artifact is listed
+  with `rel: replaces`. When `skopos history` reads the files, it treats those
+  older artifacts as retired and marks their carried items as `carried`.
+- Source links: Every carried item gets a new item ID and a `derived_from` ref
+  pointing to its original artifact, version, and item ID.
+- Updated refs: Links between carried items are updated to point to the new
+  artifact and the new item IDs (`FR1` now refines `D2`). Links pointing to
+  unchanged artifacts or to artifacts outside the area stay intact.
+  `supersedes` links keep pointing to the original superseded item. Other links
+  to left-out items are removed.
+- Participants: The `participants` lists (`P1`, `P2`, ...) are combined by name
+  and kind. Participant IDs in `proposed_by`, `decided_by`, `owner`, `approver`,
+  `resolution.decided_by`, and `evidence[].speaker` are remapped to match the
+  combined list so people are never mixed up across artifacts.
+- Critique targets: If an open critique has a `target` pointing to a carried
+  item, its `target` is updated to the new artifact and item ID.
 
 ## A full area before and after compaction
 
@@ -104,10 +126,10 @@ one area has two specs, an existing glossary, and an intent:
 
 After compaction:
 
-- The two specs fold into one new spec draft, leaving out the rejected,
-  superseded, and answered items.
-- The existing glossary continues as version 3, keeping its IDs while pulling in
-  the terms from both specs.
+- The two specs fold into one new spec draft, leaving out rejected, superseded,
+  and answered items.
+- The existing glossary continues as version 3, keeping its item IDs while
+  pulling in the terms from both specs.
 - The intent has no items to remove and no terms to move, so it stays unchanged
   with no draft.
 - Every old reference string (such as `pa_7Wn3Kd5Pz1Gy8Fb2#D1`) still resolves
@@ -115,9 +137,9 @@ After compaction:
 
 ## What stays and what gets left out
 
-Compaction evaluates the latest final version of each artifact in the area (and
-reads earlier versions you pass so history can check the full chain). Each item
-is handled by these rules:
+Compaction checks the latest final version of each artifact in the area, and
+reads earlier versions you pass so history can verify the full chain. Each item
+follows these rules:
 
 | Item state or field | Kept in draft? | Reason in report |
 |---|---|---|
@@ -131,24 +153,24 @@ is handled by these rules:
 | `assumption` with `confirmation: refuted` | No | `refuted` |
 | `term` with the same name and definition as another kept term | Merged into one | `duplicate` |
 
-If any artifact's latest version is still a `draft`, compaction returns an error
-and writes nothing.
+If any artifact's latest version is still a `draft`, compaction stops with an
+error and writes no files.
 
 ## How terms and conflicts work
 
 Compaction moves every current `term` item from every kind into the glossary
-draft. Existing glossary items always come first so the glossary keeps its own
-item IDs.
+draft. Items that already live in the glossary come first so the glossary keeps
+its own item IDs.
 
-- Exact duplicates collapse cleanly. When two artifacts define `"Seat"` with the
-  same definition (ignoring letter case and outer spaces), one term stays in the
-  glossary. If one copy is `accepted` and the other is `proposed`, the merged
-  term is `accepted`. Their `aliases`, `code_names`, and `evidence` lists are
-  combined, and the kept term carries `derived_from` refs to every source so all
-  old references stay traceable.
+- Exact duplicates merge into one term. When two artifacts define `"Seat"` with
+  the same definition (ignoring uppercase, lowercase, and outer spaces), one
+  term stays in the glossary. If one copy is `accepted` and the other is
+  `proposed`, the merged term is `accepted`. Their `aliases`, `code_names`, and
+  `evidence` lists are combined, and the kept term carries `derived_from` refs
+  to every source so all old references stay traceable.
 - Conflicting definitions stay for review. When two artifacts define `"Plan"`
-  differently (or give different `detail` text), both stay in the glossary draft
-  as `proposed`, with a `contradicts` ref between them:
+  differently (or give different `detail` text), both stay in the glossary
+  draft with `status: proposed`, linked by a `contradicts` ref:
 
 ![In the glossary draft, two Plan terms stay as a proposed pair with a contradicts ref, and two identical Seat terms merge into one.](images/compaction-terms.svg)
 
@@ -161,25 +183,25 @@ skopos resolve compacted/glossary.skopos.json T4
 
 ## Repeated compaction and traceability
 
-An area can be compacted again months later. History follows `replaces` parents
-and `derived_from` chains across every generation:
+You can compact an area again months later. History follows `replaces` entries
+in `parents` and `derived_from` refs across every round of compaction:
 
 ![A compacts into C, D later supersedes an item of C, and C and D compact into E. Tracing the old item of A shows where it is now.](images/compaction-repeated.svg)
 
 When you run `skopos history` or `skopos trace A#D1` over all five documents:
 
-- `A#D1` and `C#D1` both report `superseded` by `D@1#D1` and `E@1#D3`.
+- Both `A#D1` and `C#D1` report `superseded` by `D@1#D1` and `E@1#D3`.
 - Items that were never superseded (such as `A#D2` carried to `C#D2` and then
   `E#D1`) show `carried` on `A` and `C`, and `in force` on `E`.
-- Each compacted item links only to its immediate predecessor (`E` links to `C`,
-  `C` links to `A`), so `derived_from` lists stay short even after many rounds
+- Each compacted item links only to its direct previous item (`E` links to `C`,
+  and `C` links to `A`), so `derived_from` lists stay short after many rounds
   of compaction.
 
 ## Cross-area supersession with `--context`
 
 A decision in one area can supersede a decision in another area. If you compact
-only the first area's files, compaction has no way to see the superseding item
-in the second area.
+only the first area's files, compaction cannot see the superseding item in the
+second area.
 
 Pass the other areas' latest files with `--context` so compaction reads their
 `supersedes` links without compacting those files:
@@ -193,17 +215,17 @@ skopos compact billing/*.skopos.json \
 ## Searching current documents and archives
 
 When older versions are stored in compressed `.skopos.jsonl.zst` archives (JSON
-Lines compressed with Zstandard), search streams both current documents and
-archives together.
+Lines compressed with Zstandard), search reads both current documents and
+archives together as a stream.
 
 - Each matching item appears once with its newest known version and status.
 - Each hit is labeled with `source` (`current` or `archive`), with current hits
-  sorted first.
-- If a query matched only an earlier version before the item was rewritten,
+  listed first.
+- If a query matched only an earlier version before the item was edited,
   rejected, or removed, the hit reports `matched_version`, `matched_source`,
   `matched_in_latest: false`, and `removed_in_version` when removed.
-- Archives support concatenated Zstandard frames and enforce an 8 MiB window
-  limit so browser and WebAssembly readers stay fast with low memory use.
+- Archives support multi-frame Zstandard files and enforce an 8 MiB window
+  limit so browser and WebAssembly readers stay fast and use little memory.
 
 ## Using compaction from CLI, Rust, and JavaScript
 
@@ -249,4 +271,4 @@ const found = search(currentDocs, [archiveBytes], "seat");
 ```
 
 See the [CLI reference](../crates/skopos/README.md#compact) and the
-[draft 0.3 specification](../spec/0.3/README.md) for full details.
+[OpenSkopos 0.3 specification](../spec/0.3/README.md) for full details.

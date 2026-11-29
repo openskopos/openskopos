@@ -129,3 +129,112 @@ footer.home { max-width: 640px; }
   font: inherit; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; margin-left: 6px;
 }
+
+/* Guide book layout (/guide/) */
+body.is-book .top,
+body.is-book footer { max-width: 1000px; }
+.book {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+.book-main {
+  max-width: 720px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.book-sidebar {
+  position: sticky;
+  top: 24px;
+  font-size: 14.5px;
+  line-height: 1.45;
+  border-right: 1px solid var(--line);
+  padding-right: 20px;
+}
+.book-mobile summary { display: none; }
+.book-title {
+  display: block;
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 12px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.book-title:hover { text-decoration: underline; text-decoration-color: var(--dot); }
+.book-nav ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.book-nav li { margin: 2px 0; }
+.book-nav li a {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 4px;
+  text-decoration: none;
+  color: var(--muted);
+}
+.book-nav li a:hover {
+  color: var(--ink);
+  background: var(--code-bg);
+}
+.book-nav li a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--code-bg);
+  border-left: 3px solid var(--dot);
+  padding-left: 9px;
+}
+.book-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.book-pager a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-width: 48%;
+}
+.book-pager a:hover { border-color: var(--dot); background: var(--code-bg); }
+.book-pager .pager-next { margin-left: auto; text-align: right; }
+.book-pager .pager-dir { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.book-pager .pager-label { font-weight: 500; color: var(--ink); }
+
+@media (max-width: 860px) {
+  .book {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .book-sidebar {
+    position: static;
+    border-right: 0;
+    padding-right: 0;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 14px;
+  }
+  .book-mobile summary {
+    display: list-item;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .book-title { margin-top: 10px; }
+  .book-pager { flex-direction: column; }
+  .book-pager a { max-width: 100%; }
+  .book-pager .pager-next { margin-left: 0; text-align: left; }
+}

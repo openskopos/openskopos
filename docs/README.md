@@ -6,6 +6,8 @@ the format.
 
 ## Start here
 
+- [The OpenSkopos Guide](guide/README.md): step-by-step book from why
+  OpenSkopos exists through editing, history, merging, compaction, and agents.
 - [Install the skopos tool](install.md) on macOS, Linux or Windows.
 - [Use OpenSkopos from an agent](mcp.md): connect Claude Code, Codex,
   Cursor or another agent to the OpenSkopos MCP server.
@@ -36,8 +38,10 @@ the format.
 
 ## The format
 
+- [Specification 0.3](../spec/0.3/README.md)
 - [Specification 0.2](../spec/0.2/README.md)
 - [Changelog of the format](../spec/CHANGELOG.md)
+- [JSON Schema 0.3](../schema/artifact/0.3.json)
 - [JSON Schema 0.2](../schema/artifact/0.2.json)
 - [Conformance cases](../conformance/README.md): the documents that all
   implementations must accept or reject.

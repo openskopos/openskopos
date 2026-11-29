@@ -43,10 +43,26 @@ cp -R docs/images "$out/docs/images"
 # The image for links on social sites.
 cp brand/avatar-512-light.png "$out/og.png"
 
+# The OpenSkopos Guide chapters, in reading order. Each line:
+# source|folder|short sidebar label|page title|description
+guide_chapters='
+docs/guide/README.md|guide|Overview|The OpenSkopos Guide|Step-by-step guide to OpenSkopos: why it exists, installing skopos, editing in Markdown, tracking history, merging, compaction, agents, and libraries.
+docs/guide/01-why-openskopos.md|guide/why-openskopos|1. Why OpenSkopos exists|1. Why OpenSkopos exists · Guide|Why team decisions drift out of sync in plain docs, and how stable item IDs help teams and AI coding agents.
+docs/guide/02-install-and-first-document.md|guide/install-and-first-document|2. Install and first document|2. Install and first document · Guide|Install the skopos CLI, write a first intent document, assign IDs, and validate with check and fmt.
+docs/guide/03-editing-in-markdown.md|guide/editing-in-markdown|3. Editing in Markdown|3. Editing in Markdown · Guide|Convert OpenSkopos documents to Markdown, edit by hand with generous reading, and save new versions with import.
+docs/guide/04-how-items-connect.md|guide/how-items-connect|4. How items connect|4. How items connect · Guide|The twelve OpenSkopos item types, linking items with refs and supersedes, and citing reference strings in commits and tickets.
+docs/guide/05-tracking-history.md|guide/tracking-history|5. Tracking history|5. Tracking history · Guide|Compare versions with diff, inspect full timelines with history, and trace why a decision changed with trace.
+docs/guide/06-working-in-parallel.md|guide/working-in-parallel|6. Working in parallel|6. Working in parallel · Guide|Merge parallel specs with skopos merge, resolve conflicts with conflicts and resolve, and share vocabulary in a glossary.
+docs/guide/07-keeping-an-area-clean.md|guide/keeping-an-area-clean|7. Keeping an area clean|7. Keeping an area clean · Guide|Compact accumulated versions and parallel documents into clean current drafts while keeping history traceable and archives searchable.
+docs/guide/08-handing-off-to-agents.md|guide/handing-off-to-agents|8. Handing off to coding agents|8. Handing off to coding agents · Guide|Render specs for review, export to OpenSpec, Kiro, and Spec Kit, and connect coding agents with SKILL.md and the MCP server.
+docs/guide/09-using-the-libraries.md|guide/using-the-libraries|9. Using the libraries|9. Using the libraries · Guide|Use skopos-core in Rust and @openskopos/core in Node, TypeScript, and browsers.
+'
+
 # Each line: the Markdown file, the folder on the site, the page title,
 # "toc" if the page gets a table of contents (the specification has its own),
 # and the description for search engines (can be empty).
-pages='
+pages="
+spec/0.3/README.md|spec/0.3|Specification 0.3||The OpenSkopos specification 0.3: the file format for the decisions that a team makes before an AI agent builds the work.
 spec/0.2/README.md|spec/0.2|Specification 0.2||The OpenSkopos specification 0.2: the file format for the decisions that a team makes before an AI agent builds the work.
 spec/0.1/README.md|spec/0.1|Specification 0.1||The OpenSkopos specification 0.1: the file format for the decisions that a team makes before an AI agent builds the work.
 RELEASES.md|changelog|Changelog||What each OpenSkopos release added, changed and removed: the format, the skopos command line tool, the Rust crates and the npm packages.
@@ -64,7 +80,54 @@ crates/skopos-core/README.md|docs/rust|The skopos-core Rust library||Read, check
 npm/core/README.md|docs/javascript|The @openskopos/core npm package||Read, check, write, compare, merge and render OpenSkopos documents in Node and in browsers, with the reference implementation built to WebAssembly.
 npm/cli/README.md|docs/npm-cli|The @openskopos/cli npm package||The skopos command line tool for Node on every platform, with the same commands and output as the native tool.
 conformance/README.md|docs/conformance|Conformance cases||The documents that every OpenSkopos implementation must accept or reject, and the cases for Markdown, histories and merges.
-'
+$(echo "$guide_chapters" | while IFS='|' read -r gsrc gdir glabel gtitle gdesc; do
+  [ -n "$gsrc" ] || continue
+  printf '%s|%s|%s||%s\n' "$gsrc" "$gdir" "$gtitle" "$gdesc"
+done)
+"
+
+# Renders the chapter sidebar HTML for one guide folder.
+guide_nav_html() {
+  cur="$1"
+  printf '<ol>'
+  echo "$guide_chapters" | while IFS='|' read -r _ gdir glabel _ _; do
+    [ -n "$gdir" ] || continue
+    if [ "$gdir" = "$cur" ]; then
+      printf '<li><a href="/%s/" aria-current="page">%s</a></li>' "$gdir" "$glabel"
+    else
+      printf '<li><a href="/%s/">%s</a></li>' "$gdir" "$glabel"
+    fi
+  done
+  printf '</ol>'
+}
+
+# Renders Previous / Next links for one guide folder.
+guide_pager_html() {
+  cur="$1"
+  prev_dir="" prev_label="" found=0 next_dir="" next_label=""
+  while IFS='|' read -r _ gdir glabel _ _; do
+    [ -n "$gdir" ] || continue
+    if [ "$found" = 1 ]; then
+      next_dir="$gdir"
+      next_label="$glabel"
+      break
+    fi
+    if [ "$gdir" = "$cur" ]; then
+      found=1
+    else
+      prev_dir="$gdir"
+      prev_label="$glabel"
+    fi
+  done <<EOF
+$guide_chapters
+EOF
+  if [ -n "$prev_dir" ]; then
+    printf '<a class="pager-prev" href="/%s/"><span class="pager-dir">Previous</span><span class="pager-label">%s</span></a>' "$prev_dir" "$prev_label"
+  fi
+  if [ -n "$next_dir" ]; then
+    printf '<a class="pager-next" href="/%s/"><span class="pager-dir">Next</span><span class="pager-label">%s</span></a>' "$next_dir" "$next_label"
+  fi
+}
 
 # The x.y versions, newest first, from the headings of RELEASES.md, each with
 # its latest full version for the download links, such as "0.2=0.2.0 0.1=0.1.0".
@@ -99,9 +162,19 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
   crumb() { printf '{"@type":"ListItem","position":%s,"name":"%s","item":"https://openskopos.org%s"}' "$1" "$2" "$3"; }
   case "$folder" in
     docs/*) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 Documentation /docs/),$(crumb 3 "$title" "/$folder/")" ;;
+    guide/*) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 Guide /guide/),$(crumb 3 "$title" "/$folder/")" ;;
     *) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 "$title" "/$folder/")" ;;
   esac
   set -- "$@" --variable breadcrumbs="{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[$crumbs]}"
+  case "$folder" in
+    guide|guide/*)
+      set -- "$@" --variable guide-nav="$(guide_nav_html "$folder")"
+      pager="$(guide_pager_html "$folder")"
+      if [ -n "$pager" ]; then
+        set -- "$@" --variable guide-pager="$pager"
+      fi
+      ;;
+  esac
   if [ "$folder" = docs/install ]; then
     set -- "$@" --metadata versions="$versions"
   fi
@@ -186,7 +259,7 @@ pages_in() {
   echo
   echo "## Documentation"
   echo
-  pages_in docs "docs/*" changelog
+  pages_in guide "guide/*" docs "docs/*" changelog
   link "SKILL.md" "$site/skills/openskopos/SKILL.md" "The agent skill itself: how an AI coding agent records decisions in the OpenSkopos format and checks, versions and merges them with the skopos tool."
   echo
   echo "## Tools"

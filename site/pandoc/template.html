@@ -29,7 +29,7 @@ $if(copy)$
 $endif$
 <script defer data-website-id="dfid_1r4Qm5UNUqHW9qbB0ZomE" data-domain="openskopos.org" src="https://datafa.st/js/script.cookieless.js"></script>
 </head>
-<body>
+<body$if(guide-nav)$ class="is-book"$endif$>
 <header class="top">
   <a class="brand" href="/">
     <img class="light" src="/mark-light.svg" alt="">
@@ -37,6 +37,7 @@ $endif$
     <span><span class="open">Open</span><span class="skopos">Skopos</span></span>
   </a>
   <nav>
+    <a href="/guide/">Guide</a>
     <a href="/tools/">Tools</a>
     <a href="/spec/0.2/">Specification</a>
     <a href="/docs/">Docs</a>
@@ -44,6 +45,33 @@ $endif$
     <a href="https://github.com/openskopos/openskopos">GitHub</a>
   </nav>
 </header>
+$if(guide-nav)$
+<div class="book">
+  <aside class="book-sidebar" aria-label="Guide chapters">
+    <details class="book-mobile" open>
+      <summary>Guide chapters</summary>
+      <nav class="book-nav">
+        <a class="book-title" href="/guide/">The OpenSkopos Guide</a>
+        $guide-nav$
+      </nav>
+    </details>
+  </aside>
+  <main class="book-main">
+$if(toc)$
+<details class="toc">
+<summary>Contents</summary>
+$table-of-contents$
+</details>
+$endif$
+$body$
+$if(guide-pager)$
+<nav class="book-pager" aria-label="Chapter navigation">
+$guide-pager$
+</nav>
+$endif$
+  </main>
+</div>
+$else$
 <main>
 $if(toc)$
 <details class="toc">
@@ -53,6 +81,7 @@ $table-of-contents$
 $endif$
 $body$
 </main>
+$endif$
 <footer>
   <p>OpenSkopos is an open, vendor-neutral format under the <a href="https://github.com/openskopos/openskopos/blob/main/LICENSE">Apache License 2.0</a>.</p>
   <p class="credit">Created with 🧡 by <a href="https://clarvelo.com/?ref=openskopos">Clarvelo</a> in Berlin • <a href="https://github.com/openskopos/openskopos/blob/main/$source$">Source of this page</a></p>
