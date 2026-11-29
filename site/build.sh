@@ -168,20 +168,26 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
   set -- "$@" --variable breadcrumbs="{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[$crumbs]}"
   case "$folder" in
     guide|guide/*)
+      set -- "$@" --metadata nav-guide=true
       set -- "$@" --variable guide-nav="$(guide_nav_html "$folder")"
-      set -- "$@" --metadata copy=true
       pager="$(guide_pager_html "$folder")"
       if [ -n "$pager" ]; then
         set -- "$@" --variable guide-pager="$pager"
       fi
       ;;
+    spec/*)
+      set -- "$@" --metadata nav-spec=true
+      ;;
+    docs/install)
+      set -- "$@" --metadata nav-install=true
+      set -- "$@" --metadata versions="$versions"
+      ;;
+    docs|docs/*|changelog)
+      set -- "$@" --metadata nav-docs=true
+      ;;
   esac
-  if [ "$folder" = docs/install ]; then
-    set -- "$@" --metadata versions="$versions"
-  fi
-  if [ "$folder" = docs/skill ]; then
-    set -- "$@" --metadata copy=true
-  fi
+  # Add Copy buttons to code blocks on every page.
+  set -- "$@" --metadata copy=true
   if [ "$toc" = toc ]; then
     set -- "$@" --toc --toc-depth 3
   fi
