@@ -131,37 +131,73 @@ footer.home { max-width: 640px; }
 }
 
 /* Guide book layout (/guide/) */
+body.is-book {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
 body.is-book .top,
-body.is-book footer { max-width: 1000px; }
+body.is-book footer,
 .book {
-  max-width: 1000px;
+  box-sizing: border-box;
+  max-width: 960px;
+}
+.book {
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 28px 16px 56px;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 44px;
   align-items: start;
 }
 .book-main {
-  max-width: 720px;
+  max-width: 648px;
   min-width: 0;
   margin: 0;
   padding: 0;
 }
+.book-main h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.55em;
+}
+.book-main h2 {
+  font-size: 21px;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  margin: 2em 0 0.5em;
+  padding-top: 0.7em;
+}
+.book-main h3 {
+  font-size: 17.5px;
+  letter-spacing: -0.01em;
+}
+.book-main code,
+.book-main pre { font-size: 0.84em; }
+.book-main pre.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.book-main table {
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.book-main th,
+.book-main td { padding: 6px 10px; }
 .book-sidebar {
   position: sticky;
   top: 24px;
-  font-size: 14.5px;
+  font-size: 14px;
   line-height: 1.45;
   border-right: 1px solid var(--line);
   padding-right: 20px;
 }
-.book-mobile summary { display: none; }
+.book-mobile { display: none; }
 .book-title {
   display: block;
   font-weight: 600;
-  font-size: 15px;
-  margin-bottom: 12px;
+  font-size: 14.5px;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
   text-decoration: none;
   color: var(--ink);
 }
@@ -188,7 +224,7 @@ body.is-book footer { max-width: 1000px; }
   font-weight: 600;
   background: var(--code-bg);
   border-left: 3px solid var(--dot);
-  padding-left: 9px;
+  padding-left: 5px;
 }
 .book-pager {
   display: flex;
@@ -217,21 +253,23 @@ body.is-book footer { max-width: 1000px; }
 @media (max-width: 860px) {
   .book {
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: 18px;
+    padding-top: 18px;
   }
   .book-sidebar {
     position: static;
     border-right: 0;
-    padding-right: 0;
     border: 1px solid var(--line);
     border-radius: 6px;
     padding: 10px 14px;
   }
+  .book-desktop { display: none; }
+  .book-mobile { display: block; }
   .book-mobile summary {
     display: list-item;
     cursor: pointer;
     font-weight: 600;
-    font-size: 15px;
+    font-size: 14.5px;
   }
   .book-title { margin-top: 10px; }
   .book-pager { flex-direction: column; }

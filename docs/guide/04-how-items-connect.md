@@ -10,20 +10,20 @@ OpenSkopos captures those relationships with typed items and explicit `refs`.
 
 Every item has a type and a matching ID prefix:
 
-| Prefix | Type | When the team uses it |
+| Prefix | Type | Purpose |
 |---|---|---|
 | `G` | `goal` | Why the work exists, in terms people can act on |
-| `S` | `success_signal` | How the team verifies that a goal was met |
+| `S` | `success_signal` | How the team checks whether a goal was met |
 | `FR` | `requirement` | Behavior or invariant the system must have |
 | `ST` | `story` | Concrete user journey that refines a requirement |
-| `C` | `constraint` | Hard rule (`always`/`never`), default (`prefer`/`avoid`), or approval gate (`ask_first`) |
-| `A` | `assumption` | Fact the team relies on (`unconfirmed`, `confirmed`, or `refuted`) |
-| `N` | `non_goal` | Something explicitly out of scope (and whether it is `deferred`) |
-| `R` | `risk` | Something that could go wrong, with `likelihood`, `impact`, and `mitigation` |
-| `Q` | `open_question` | Unanswered question (with `owner`, `blocking`, `options`, and later `answer`) |
-| `D` | `decision` | Choice among options, with `rationale`, `alternatives`, and `consequences` |
-| `T` | `term` | Domain word with a `definition`, optional `aliases`, and `code_names` |
-| `CR` | `critique` | Review finding with `severity`, `category`, `evidence`, `target`, and `resolution` |
+| `C` | `constraint` | Hard rule, default preference, or approval gate |
+| `A` | `assumption` | Fact the team relies on until confirmed or refuted |
+| `N` | `non_goal` | Something explicitly kept out of scope |
+| `R` | `risk` | Something that could go wrong, with its mitigation |
+| `Q` | `open_question` | Unanswered question with an owner and later an answer |
+| `D` | `decision` | Choice among options, with rationale and alternatives |
+| `T` | `term` | Domain word with a definition and optional code names |
+| `CR` | `critique` | Review finding with evidence, severity, and resolution |
 
 ## Linking items with `refs`
 

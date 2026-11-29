@@ -54,7 +54,7 @@ docs/guide/04-how-items-connect.md|guide/how-items-connect|4. How items connect|
 docs/guide/05-tracking-history.md|guide/tracking-history|5. Tracking history|5. Tracking history · Guide|Compare versions with diff, inspect full timelines with history, and trace why a decision changed with trace.
 docs/guide/06-working-in-parallel.md|guide/working-in-parallel|6. Working in parallel|6. Working in parallel · Guide|Merge parallel specs with skopos merge, resolve conflicts with conflicts and resolve, and share vocabulary in a glossary.
 docs/guide/07-keeping-an-area-clean.md|guide/keeping-an-area-clean|7. Keeping an area clean|7. Keeping an area clean · Guide|Compact accumulated versions and parallel documents into clean current drafts while keeping history traceable and archives searchable.
-docs/guide/08-handing-off-to-agents.md|guide/handing-off-to-agents|8. Handing off to coding agents|8. Handing off to coding agents · Guide|Render specs for review, export to OpenSpec, Kiro, and Spec Kit, and connect coding agents with SKILL.md and the MCP server.
+docs/guide/08-handing-off-to-agents.md|guide/handing-off-to-agents|8. Handing off to agents|8. Handing off to coding agents · Guide|Render specs for review, export to OpenSpec, Kiro, and Spec Kit, and connect coding agents with SKILL.md and the MCP server.
 docs/guide/09-using-the-libraries.md|guide/using-the-libraries|9. Using the libraries|9. Using the libraries · Guide|Use skopos-core in Rust and @openskopos/core in Node, TypeScript, and browsers.
 '
 
@@ -169,6 +169,7 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
   case "$folder" in
     guide|guide/*)
       set -- "$@" --variable guide-nav="$(guide_nav_html "$folder")"
+      set -- "$@" --metadata copy=true
       pager="$(guide_pager_html "$folder")"
       if [ -n "$pager" ]; then
         set -- "$@" --variable guide-pager="$pager"

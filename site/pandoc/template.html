@@ -37,7 +37,7 @@ $endif$
     <span><span class="open">Open</span><span class="skopos">Skopos</span></span>
   </a>
   <nav>
-    <a href="/guide/">Guide</a>
+    <a href="/guide/"$if(guide-nav)$ aria-current="page"$endif$>Guide</a>
     <a href="/tools/">Tools</a>
     <a href="/spec/0.2/">Specification</a>
     <a href="/docs/">Docs</a>
@@ -48,13 +48,17 @@ $endif$
 $if(guide-nav)$
 <div class="book">
   <aside class="book-sidebar" aria-label="Guide chapters">
-    <details class="book-mobile" open>
+    <details class="book-mobile">
       <summary>Guide chapters</summary>
       <nav class="book-nav">
         <a class="book-title" href="/guide/">The OpenSkopos Guide</a>
         $guide-nav$
       </nav>
     </details>
+    <nav class="book-nav book-desktop">
+      <a class="book-title" href="/guide/">The OpenSkopos Guide</a>
+      $guide-nav$
+    </nav>
   </aside>
   <main class="book-main">
 $if(toc)$
