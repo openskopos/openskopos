@@ -57,6 +57,14 @@ and 0.2.
   artifact with a `replaces` parent pointing to it, with no warning. Such an
   artifact never gets a new version: its current items fold into a new
   artifact with the other artifacts of its kind (fix release 0.3.1).
+- `skopos search` gives each hit its state from the history of all the
+  documents and archives given, so search and `skopos history` agree. Before,
+  it showed only the item's own `status`, so an item that another artifact
+  supersedes, or that a compaction carries, showed as `accepted`. The text
+  output adds the state, such as `(accepted, superseded by ...)`.
+  `search::Hit` and the `SearchHit` type of `@openskopos/core` have the new
+  fields `state` and `superseded_by`. Code that builds a `Hit` must set them
+  (fix release 0.3.2).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

@@ -398,6 +398,10 @@ export interface SearchHit {
   item: string;
   type: string;
   status: string;
+  /** The state of the item in the history of all documents and archives given. */
+  state: ItemState;
+  /** Reference strings of the items that supersede this item. */
+  superseded_by?: string[];
   version: number;
   source: SearchSource;
   matched_version: number;

@@ -533,13 +533,16 @@ skopos search "seat limit" billing/spec.skopos.json billing/archive.skopos.jsonl
 
 ```text
 [current] pa_5Cb8Nw2Rt6Lk9Qm3@1#FR1 (accepted)  Seat limit checks run inside the plan-change transaction.
-[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
+[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted, superseded by pa_5Cb8Nw2Rt6Lk9Qm3@1#FR3) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
 ```
 
 Each matching item appears once with its newest known version. Current hits
 appear first (`[current]`), followed by archive-only hits (`[archive]`). When
 a query matched only an older version or a removed item, the output notes the
-matched version. Pass `--json` for structured output.
+matched version. Each hit also has its state in the history of all the files
+given, as `skopos history` gives it: an item that is still `accepted` in its
+own artifact shows `superseded by ...` or `carried` when a later artifact
+supersedes or carries it. Pass `--json` for structured output.
 
 ### render
 

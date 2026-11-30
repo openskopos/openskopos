@@ -5,13 +5,19 @@
 //! oldest to newest version per artifact.
 //! [`Search`] accumulates both current documents ([`Search::add_doc`] /
 //! [`Search::add_docs`]) and archived documents ([`Search::add_archive`] /
-//! [`Search::add_lines`]) as a stream, keeping memory proportional to the
-//! distinct matching items (plus current-document items) rather than the full
-//! archive.
+//! [`Search::add_lines`]) as a stream. It keeps the text of the matching items
+//! (plus current-document items) only, and an outline of every document (see
+//! below), never a whole archived document.
 //!
 //! Each matching item appears once in [`SearchResult::hits`], tagged with its
 //! [`Source`] (`current` or `archive`), its latest known version and status,
 //! and whether the query matched only an earlier version (`matched_version`).
+//!
+//! Each hit also has its state from [`crate::history`] over every document
+//! given, current and archived, so search and history agree: an item that is
+//! still `accepted` in its own artifact can be `superseded` by another
+//! artifact or `carried` into a compacted one. For this, the search keeps an
+//! outline of each document: the fields that history reads to find a state.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read};
@@ -44,6 +50,14 @@ pub struct Hit {
     pub item_type: String,
     /// Status of the item in its newest known version.
     pub status: String,
+    /// State of the item in the history of all documents given
+    /// ([`crate::history::ItemState`]), such as `superseded` for an accepted
+    /// item that another artifact supersedes.
+    pub state: crate::history::ItemState,
+    /// Reference strings of the items that supersede this item, as in
+    /// [`crate::history::ItemHistory::superseded_by`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub superseded_by: Vec<String>,
     /// Newest known version of the item across current docs and archives.
     pub version: u64,
     /// Where the newest known version lives (`current` or `archive`).
@@ -141,6 +155,66 @@ struct Item {
     resolution: Option<Resolution>,
     #[serde(default)]
     evidence: Vec<Evidence>,
+}
+
+/// The fields of a document that [`crate::history`] reads to find the state
+/// of each item. Text fields are left out.
+#[derive(Serialize, Deserialize)]
+struct Outline {
+    #[serde(default)]
+    id: Value,
+    #[serde(default)]
+    version: Value,
+    #[serde(default)]
+    parents: Value,
+    #[serde(default)]
+    items: Vec<OutlineItem>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct OutlineItem {
+    #[serde(default)]
+    id: Value,
+    #[serde(default, rename = "type")]
+    item_type: Value,
+    #[serde(default)]
+    status: Value,
+    #[serde(default)]
+    refs: Value,
+    /// Only whether the answer is empty matters, so a non-empty answer is
+    /// kept as `"-"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resolution: Option<OutlineResolution>,
+    #[serde(default)]
+    confirmation: Value,
+}
+
+#[derive(Serialize, Deserialize)]
+struct OutlineResolution {
+    #[serde(default)]
+    outcome: Value,
+}
+
+impl Outline {
+    fn read<'de, D: serde::Deserializer<'de>>(doc: D) -> Option<Self> {
+        let mut o = Self::deserialize(doc).ok()?;
+        for it in &mut o.items {
+            it.answer = it
+                .answer
+                .take()
+                .filter(|a| !a.trim().is_empty())
+                .map(|_| "-".into());
+        }
+        Some(o)
+    }
+
+    fn id_and_version(&self) -> Option<(&str, u64)> {
+        let id = self.id.as_str().filter(|s| !s.is_empty())?;
+        let version = crate::whole_number(&self.version).filter(|v| *v > 0)?;
+        Some((id, version))
+    }
 }
 
 /// String fields on a `Value` item searched in addition to `text`.
@@ -321,6 +395,8 @@ pub struct Search {
     /// lookup in the streaming prefilter path.
     matched_artifacts: HashSet<String>,
     items: HashMap<(String, String), ItemState>,
+    /// An outline of every document, for the history.
+    outlines: Vec<Outline>,
 }
 
 impl Search {
@@ -344,6 +420,7 @@ impl Search {
             artifact_latest: HashMap::new(),
             matched_artifacts: HashSet::new(),
             items: HashMap::new(),
+            outlines: Vec::new(),
         }
     }
 
@@ -358,6 +435,7 @@ impl Search {
         };
         self.documents += 1;
         self.documents_parsed += 1;
+        self.outlines.extend(Outline::read(doc));
         let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
         let version = obj
             .get("version")
@@ -441,10 +519,17 @@ impl Search {
                 continue;
             }
             self.documents += 1;
+            // Every line goes into the history, even when the query is not on it.
+            let outline = Outline::read(&mut serde_json::Deserializer::from_str(trimmed));
+            let id_and_version = outline
+                .as_ref()
+                .and_then(|o| o.id_and_version())
+                .map(|(id, v)| (id.to_string(), v));
+            self.outlines.extend(outline);
             let line_has_query =
                 !self.prefilter || contains(trimmed, &self.query, self.ascii_query);
             if !line_has_query {
-                if let Some((art, ver)) = peek_id_and_version(trimmed) {
+                if let Some((art, ver)) = id_and_version {
                     self.record_artifact_version(&art, ver, Source::Archive);
                     if !self.matched_artifacts.contains(&art) {
                         // Only keep the single highest skipped version for this
@@ -590,6 +675,14 @@ impl Search {
 
     /// Consumes the search accumulator and returns sorted hits.
     pub fn finish(self) -> SearchResult {
+        let docs: Vec<Value> = self
+            .outlines
+            .iter()
+            .filter_map(|o| serde_json::to_value(o).ok())
+            .collect();
+        let history = crate::history::history(&docs);
+        let states: HashMap<&str, &crate::history::ItemHistory> =
+            history.items.iter().map(|i| (i.key.as_str(), i)).collect();
         let mut hits: Vec<Hit> = self
             .items
             .into_iter()
@@ -609,12 +702,24 @@ impl Search {
                 // present in the archive, even if its artifact has a newer
                 // current version without it.
                 let source = st.latest_source;
+                let h = states.get(format!("{artifact}#{item}").as_str());
+                let state = h.map_or_else(
+                    || match st.status.as_str() {
+                        "accepted" => crate::history::ItemState::InForce,
+                        "rejected" => crate::history::ItemState::Rejected,
+                        _ => crate::history::ItemState::Proposed,
+                    },
+                    |h| h.state,
+                );
+                let superseded_by = h.map(|h| h.superseded_by.clone()).unwrap_or_default();
                 Some(Hit {
                     reference: format!("{artifact}@{}#{item}", st.latest_version),
                     artifact,
                     item,
                     item_type: st.item_type,
                     status: st.status,
+                    state,
+                    superseded_by,
                     version: st.latest_version,
                     source,
                     matched_version,
@@ -646,89 +751,6 @@ impl Search {
             hits,
         }
     }
-}
-
-/// Quick scan of a JSON line for top-level `"id":"..."` and `"version":N`
-/// without deserializing the entire `items` array. Used only when the
-/// prefilter did not match the query so we can still keep `artifact_latest`
-/// accurate.
-fn peek_id_and_version(line: &str) -> Option<(String, u64)> {
-    // Only scan before `"items"` when `"items"` appears after the header, so
-    // nested item `"id"` or parent `"version"` fields cannot shadow the
-    // top-level document fields.
-    let head = line.split("\"items\"").next().unwrap_or(line);
-    // Avoid matching nested `"parents"` / `"method"` / `"session"` objects by
-    // tracking brace depth.
-    let mut id: Option<String> = None;
-    let mut version: Option<u64> = None;
-    let bytes = head.as_bytes();
-    let mut i = 0usize;
-    let mut depth = 0i32;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => {
-                depth += 1;
-                i += 1;
-            }
-            b'}' => {
-                depth -= 1;
-                i += 1;
-            }
-            b'"' => {
-                let start = i + 1;
-                i = skip_json_string(bytes, i)?;
-                let key = &head[start..i - 1];
-                if depth == 1 && (key == "id" || key == "version") {
-                    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                        i += 1;
-                    }
-                    if i < bytes.len() && bytes[i] == b':' {
-                        i += 1;
-                        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-                            i += 1;
-                        }
-                        if key == "id" && i < bytes.len() && bytes[i] == b'"' {
-                            let vs = i + 1;
-                            i = skip_json_string(bytes, i)?;
-                            let val = &head[vs..i - 1];
-                            if !val.contains('\\') && !val.is_empty() {
-                                id = Some(val.to_string());
-                            }
-                        } else if key == "version" {
-                            let vs = i;
-                            while i < bytes.len() && bytes[i].is_ascii_digit() {
-                                i += 1;
-                            }
-                            if let Ok(n) = head[vs..i].parse::<u64>() {
-                                if n > 0 {
-                                    version = Some(n);
-                                }
-                            }
-                        }
-                        if id.is_some() && version.is_some() {
-                            return Some((id?, version?));
-                        }
-                    }
-                }
-            }
-            _ => i += 1,
-        }
-    }
-    Some((id?, version?))
-}
-
-/// Given `bytes[quote_pos] == b'"'`, returns the index just past the closing
-/// quote, respecting `\` escapes.
-fn skip_json_string(bytes: &[u8], quote_pos: usize) -> Option<usize> {
-    let mut i = quote_pos + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 2,
-            b'"' => return Some(i + 1),
-            _ => i += 1,
-        }
-    }
-    None
 }
 
 /// Encodes a slice of OpenSkopos documents as a Zstandard-compressed JSON Lines
@@ -777,8 +799,26 @@ impl SearchResult {
                 Source::Archive => "archive",
             };
             let _ = write!(out, "[{src}] {}", h.reference);
-            if !h.status.is_empty() {
-                let _ = write!(out, " ({})", h.status);
+            use crate::history::ItemState as S;
+            let state = match h.state {
+                // The status already says it.
+                S::InForce | S::Proposed | S::Rejected => String::new(),
+                S::Superseded if !h.superseded_by.is_empty() => {
+                    format!("superseded by {}", h.superseded_by.join(", "))
+                }
+                s => s.words().to_string(),
+            };
+            match (h.status.is_empty(), state.is_empty()) {
+                (false, false) => {
+                    let _ = write!(out, " ({}, {state})", h.status);
+                }
+                (false, true) => {
+                    let _ = write!(out, " ({})", h.status);
+                }
+                (true, false) => {
+                    let _ = write!(out, " ({state})");
+                }
+                (true, true) => {}
             }
             if let Some(removed_v) = h.removed_in_version {
                 let _ = write!(

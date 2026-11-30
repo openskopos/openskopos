@@ -265,10 +265,127 @@ fn encode_archive_and_to_text_round_trip() {
     );
     assert!(
         text.contains(
-            "[archive] pa_0000000000000001@1#D2 (rejected) [matched in v1, removed in v2]"
+            "[archive] pa_0000000000000001@1#D2 (rejected, dropped) [matched in v1, removed in v2]"
         ),
         "{text}"
     );
     let empty = search_archive(bytes.as_slice(), "absent").unwrap();
     assert_eq!(empty.to_text(), "No matches.\n");
+}
+
+/// Search and history agree on the state of every item, before and after a
+/// compaction, wherever the documents are: in current files, in an archive in
+/// any order, or split between the two.
+#[test]
+fn hits_have_the_state_that_history_gives() {
+    use serde_json::Value;
+    use skopos_core::history::history;
+
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/history");
+    let read = |p: std::path::PathBuf| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
+    };
+    let index = read(dir.join("index.json"));
+    let finalize = |mut d: Value| {
+        d["status"] = json!("final");
+        d["finalized_at"] = json!("2026-11-30T00:00:00Z");
+        d
+    };
+    let mut checked = 0;
+    for case in index["cases"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let mut docs = vec![];
+        for entry in std::fs::read_dir(dir.join(name)).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.ends_with("expected.json") {
+                docs.push(read(path));
+            }
+        }
+        docs.sort_by_key(|d| (d["id"].to_string(), d["version"].as_u64()));
+        // Before compaction, and after it with the drafts finalized.
+        let mut n = 0;
+        let compacted = skopos_core::compact::compact(&docs, &Default::default(), &mut || {
+            n += 1;
+            format!("pa_cmp0000000000{n:03}")
+        })
+        .unwrap();
+        let drafts: Vec<Value> = compacted
+            .drafts
+            .into_iter()
+            .map(|d| finalize(d.doc))
+            .collect();
+        let mut after = docs.clone();
+        after.extend(drafts.iter().cloned());
+        for (stage, all, current) in [
+            ("before", &docs, &docs[..0]),
+            ("after", &after, &drafts[..]),
+        ] {
+            let h = history(all);
+            let latest = |d: &Value| {
+                all.iter()
+                    .filter(|o| o["id"] == d["id"])
+                    .all(|o| o["version"].as_u64() <= d["version"].as_u64())
+            };
+            let archive_order = |docs: Vec<&Value>, reverse: bool| {
+                let mut lines: Vec<String> = docs.iter().map(|d| d.to_string()).collect();
+                if reverse {
+                    lines.reverse();
+                }
+                lines.join("\n")
+            };
+            for item in &h.items {
+                let query = all
+                    .iter()
+                    .filter(|d| d["id"] == item.artifact.as_str())
+                    .flat_map(|d| d["items"].as_array().unwrap())
+                    .find(|i| i["id"] == item.id.as_str())
+                    .map(|i| i["text"].as_str().unwrap().to_string())
+                    .unwrap();
+                let not_current: Vec<&Value> =
+                    all.iter().filter(|d| !current.contains(d)).collect();
+                let arrangements: [(&str, Vec<Value>, String); 5] = [
+                    ("all current", all.to_vec(), String::new()),
+                    (
+                        "all archived",
+                        vec![],
+                        archive_order(all.iter().collect(), false),
+                    ),
+                    (
+                        "archive reversed",
+                        vec![],
+                        archive_order(all.iter().collect(), true),
+                    ),
+                    (
+                        "drafts current",
+                        current.to_vec(),
+                        archive_order(not_current.clone(), true),
+                    ),
+                    (
+                        "latest current",
+                        all.iter().filter(|d| latest(d)).cloned().collect(),
+                        archive_order(all.iter().filter(|d| !latest(d)).collect(), false),
+                    ),
+                ];
+                for (how, cur, lines) in arrangements {
+                    let mut s = Search::new(&query);
+                    s.add_docs(&cur).unwrap();
+                    s.add_lines(lines.as_bytes()).unwrap();
+                    let r = s.finish();
+                    let hit = r
+                        .hits
+                        .iter()
+                        .find(|x| x.artifact == item.artifact && x.item == item.id)
+                        .unwrap_or_else(|| panic!("{name} {stage} {how}: no hit for {}", item.key));
+                    assert_eq!(
+                        (hit.state, &hit.superseded_by),
+                        (item.state, &item.superseded_by),
+                        "{name} {stage} {how}: {}",
+                        item.key
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 100, "{checked} hits checked");
 }

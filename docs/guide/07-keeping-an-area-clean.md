@@ -113,12 +113,15 @@ skopos search "warning banner" billing/spec.skopos.json billing/archive.skopos.j
 
 ```text
 [current] pa_5Cb8Nw2Rt6Lk9Qm3@1#FR3 (accepted)  A plan change that leaves too many seats is blocked.
-[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
+[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted, superseded by pa_5Cb8Nw2Rt6Lk9Qm3@1#FR3) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
 ```
 
 Each hit shows whether its newest known version lives in `[current]` or
 `[archive]`, and flags hits that matched only an older version before the item
-changed or was removed. Pass `--json` for structured output. The same streaming
+changed or was removed. Each hit also shows its state from the history of
+all the files you pass, as `skopos history` gives it. The old `FR1` is still
+`accepted` in its own artifact, but `FR3` in the new spec supersedes it, so
+search says so. Pass `--json` for structured output. The same streaming
 search is available in `skopos-core` and `@openskopos/core`.
 
 Read [Compaction](../compaction.md) for the full set of diagrams, rules, and
