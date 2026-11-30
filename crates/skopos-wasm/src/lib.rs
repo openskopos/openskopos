@@ -398,6 +398,10 @@ export interface SearchHit {
   item: string;
   type: string;
   status: string;
+  /** The state of the item in the history of all documents and archives given. */
+  state: ItemState;
+  /** Reference strings of the items that supersede this item. */
+  superseded_by?: string[];
   version: number;
   source: SearchSource;
   matched_version: number;
@@ -1501,17 +1505,22 @@ pub fn stylesheet() -> String {
 /// whether it matched in the latest version or only an older one.
 #[wasm_bindgen(js_name = searchArchive, unchecked_return_type = "SearchResult")]
 pub fn search_archive(bytes: &[u8], query: &str) -> Result<JsValue, JsValue> {
-    skopos_core::search::search_archive(bytes, query)
-        .map(|r| to_js(&r))
-        .map_err(|e| type_error(&e))
+    search_bytes(bytes, query).map(|r| to_js(&r))
+}
+
+/// Searches one archive in two passes over its bytes.
+fn search_bytes(bytes: &[u8], query: &str) -> Result<skopos_core::search::SearchResult, JsValue> {
+    let mut s = skopos_core::search::TwoPassSearch::new(query);
+    s.add_archive(bytes).map_err(|e| type_error(&e))?;
+    let mut pass = s.finish_scan();
+    pass.add_archive(bytes).map_err(|e| type_error(&e))?;
+    Ok(pass.finish())
 }
 
 /// Searches a `.skopos.jsonl.zst` archive and returns human-readable text.
 #[wasm_bindgen(js_name = searchArchiveText)]
 pub fn search_archive_text(bytes: &[u8], query: &str) -> Result<String, JsValue> {
-    skopos_core::search::search_archive(bytes, query)
-        .map(|r| r.to_text())
-        .map_err(|e| type_error(&e))
+    search_bytes(bytes, query).map(|r| r.to_text())
 }
 
 /// Encodes a list of documents as a `.skopos.jsonl.zst` archive.
@@ -1536,7 +1545,9 @@ fn run_search(
     let docs = docs
         .as_array()
         .ok_or_else(|| type_error("docs must be a list of documents"))?;
-    let mut s = skopos_core::search::Search::new(query);
+    let mut s = skopos_core::search::TwoPassSearch::new(query);
+    s.add_docs(docs).map_err(|e| type_error(&e))?;
+    let mut bytes_list = Vec::new();
     if !archives.is_undefined() && !archives.is_null() {
         if !Array::is_array(archives) {
             return Err(type_error("archives must be a list of Uint8Array values"));
@@ -1549,10 +1560,17 @@ fn run_search(
             let bytes = Uint8Array::new(&item).to_vec();
             s.add_archive(bytes.as_slice())
                 .map_err(|e| type_error(&e))?;
+            bytes_list.push(bytes);
         }
     }
-    s.add_docs(docs).map_err(|e| type_error(&e))?;
-    Ok(s.finish())
+    let mut pass = s.finish_scan();
+    if pass.needs_archives() {
+        for bytes in &bytes_list {
+            pass.add_archive(bytes.as_slice())
+                .map_err(|e| type_error(&e))?;
+        }
+    }
+    Ok(pass.finish())
 }
 
 /// Searches current documents and zero or more `.skopos.jsonl.zst` archives

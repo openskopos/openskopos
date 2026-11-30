@@ -57,6 +57,37 @@ and 0.2.
   artifact with a `replaces` parent pointing to it, with no warning. Such an
   artifact never gets a new version: its current items fold into a new
   artifact with the other artifacts of its kind (fix release 0.3.1).
+- `skopos search` gives each hit its state from the history of all the
+  documents and archives given, so search and `skopos history` agree. Before,
+  it showed only the item's own `status`, so an item that another artifact
+  supersedes, or that a compaction carries, showed as `accepted`. The text
+  output adds the state, such as `(accepted, superseded by ...)`.
+  `search::Hit` and the `SearchHit` type of `@openskopos/core` have the new
+  fields `state` and `superseded_by`. Code that builds a `Hit` must set them
+  (fix release 0.3.2).
+- `skopos-core` has the new types `search::TwoPassSearch` and
+  `search::HistoryPass`. They read archives twice and keep only what the
+  states of the hits need. `skopos search` and the search functions of
+  `@openskopos/core` use them. `skopos history` and `search` get item states
+  from the same code, and the output of `skopos history` does not change
+  (fix release 0.3.2).
+- The one-pass search functions of `skopos-core` (`search::Search`,
+  `search_archive`, `search_lines` and `search_all`) still read archives once,
+  but they now read every archive line for the states of the hits. On a large
+  archive they take more time and memory than in 0.3.1: with 30,000
+  documents, about 0.7 s and 31 MB instead of 0.4 s and 17 MB. Use
+  `TwoPassSearch` when the archive can be read twice (fix release 0.3.2).
+- A search hit has the `status`, `text` and `version` of the last version
+  that has the item, also when the archive lines are not in version order.
+  Before, it could show an older version when two newer versions came first.
+  A hit is no longer given for an item that is only in a document that
+  another document of the same artifact version overrules (fix release
+  0.3.2).
+- `skopos search` reads an archived document whose version is written as a
+  whole number with a fraction, such as `2.0`, as `skopos history` does.
+  Before, it stopped with an error when the query matched such a document.
+  When the same artifact version is both current and archived, the current
+  one counts in both search and history (fix release 0.3.2).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

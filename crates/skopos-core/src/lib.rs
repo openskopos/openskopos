@@ -59,6 +59,7 @@ pub mod render;
 pub mod rules;
 mod schema;
 pub mod search;
+mod state;
 mod text;
 pub mod words;
 mod yaml;

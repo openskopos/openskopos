@@ -278,66 +278,54 @@ fn order_parents(doc: &Value) -> Vec<(String, u64)> {
         .collect()
 }
 
-/// The artifact versions that a document has as `replaces` parents.
-fn replaces_parents(doc: &Value) -> Vec<(String, u64)> {
-    doc.get("parents")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|p| str_of(p, "rel") == "replaces")
-        .filter_map(|p| {
-            let artifact = p.get("artifact")?.as_str()?;
-            let version = p.get("version").and_then(crate::whole_number)?;
-            Some((artifact.to_string(), version))
-        })
-        .collect()
-}
-
-/// True if an item was already settled in its last version (an accepted
-/// answered question, a critique with a non-open resolution, or a refuted
-/// assumption), so removing it in a compacted next version is not a drop.
-fn is_settled(item: &Value) -> bool {
-    match str_of(item, "type") {
-        "open_question" => {
-            !str_of(item, "answer").trim().is_empty() && str_of(item, "status") == "accepted"
-        }
-        "critique" => item
-            .get("resolution")
-            .is_some_and(|r| !matches!(str_of(r, "outcome"), "" | "open")),
-        "assumption" => str_of(item, "confirmation") == "refuted",
-        _ => false,
-    }
-}
-
-/// True if a `derived_from` edge from `source` to `target` carries the item
-/// across a compaction (rather than an ordinary derivation such as a
-/// requirement derived from a decision):
-/// - `target`'s artifact has a `replaces` parent naming `source`'s artifact, or
-/// - `source` is a `term` carried into another `term` (in a glossary) after
-///   `source`'s artifact was replaced or compacted.
-fn is_carrying_link(
-    source: &ItemHistory,
-    target: &ItemHistory,
-    replaced_by: &BTreeMap<&str, BTreeSet<&str>>,
-    removed_by_compaction: bool,
-) -> bool {
-    if replaced_by
-        .get(source.artifact.as_str())
-        .is_some_and(|replacers| replacers.contains(target.artifact.as_str()))
-    {
-        return true;
-    }
-    let source_compacted =
-        removed_by_compaction || replaced_by.contains_key(source.artifact.as_str());
-    source_compacted && source.item_type == "term" && target.item_type == "term"
-}
-
 fn versions_words(artifact: &str, from: u64, to: u64) -> String {
     if from == to {
         format!("version {from} of {artifact} is")
     } else {
         format!("versions {from} to {to} of {artifact} are")
     }
+}
+
+/// The order of the chains, given the artifacts that each artifact has as
+/// `input` or `replaces` parents: Kahn's algorithm, where each step takes the
+/// smallest artifact ID whose inputs are all placed. In a loop of inputs, the
+/// first artifact that is left comes next.
+pub(crate) fn chain_order<'a>(inputs: &BTreeMap<&'a str, BTreeSet<&'a str>>) -> Vec<&'a str> {
+    let mut waiting: BTreeMap<&str, usize> =
+        inputs.iter().map(|(a, ins)| (*a, ins.len())).collect();
+    let mut users: BTreeMap<&str, Vec<&'a str>> = BTreeMap::new();
+    for (a, ins) in inputs {
+        for i in ins {
+            users.entry(*i).or_default().push(*a);
+        }
+    }
+    let mut ready: BTreeSet<&'a str> = inputs
+        .iter()
+        .filter(|(_, ins)| ins.is_empty())
+        .map(|(a, _)| *a)
+        .collect();
+    let mut placed: BTreeSet<&str> = BTreeSet::new();
+    let mut order: Vec<&'a str> = Vec::new();
+    while order.len() < inputs.len() {
+        let next = match ready.pop_first() {
+            Some(a) => a,
+            // A loop of inputs: take the first artifact that is left.
+            None => *inputs
+                .keys()
+                .find(|a| !placed.contains(*a))
+                .expect("an artifact is left"),
+        };
+        placed.insert(next);
+        order.push(next);
+        for u in users.get(next).into_iter().flatten() {
+            let n = waiting.get_mut(u).expect("a user waits");
+            *n = n.saturating_sub(1);
+            if *n == 0 && !placed.contains(u) {
+                ready.insert(*u);
+            }
+        }
+    }
+    order
 }
 
 /// Reads documents into their history. See the [module](self) documentation.
@@ -417,42 +405,7 @@ pub(crate) fn history_refs(docs: &[&Value]) -> History {
             (artifact.as_str(), set)
         })
         .collect();
-    // Kahn's algorithm: each step takes the smallest artifact ID whose
-    // inputs are all placed, as the loop it replaces did.
-    let mut waiting: BTreeMap<&str, usize> =
-        inputs.iter().map(|(a, ins)| (*a, ins.len())).collect();
-    let mut users: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (a, ins) in &inputs {
-        for i in ins {
-            users.entry(*i).or_default().push(*a);
-        }
-    }
-    let mut ready: BTreeSet<&str> = waiting
-        .iter()
-        .filter(|(_, n)| **n == 0)
-        .map(|(a, _)| *a)
-        .collect();
-    let mut placed: BTreeSet<&str> = BTreeSet::new();
-    let mut order: Vec<&str> = Vec::new();
-    while order.len() < inputs.len() {
-        let next = match ready.pop_first() {
-            Some(a) => a,
-            // A loop of inputs: take the first artifact that is left.
-            None => *inputs
-                .keys()
-                .find(|a| !placed.contains(*a))
-                .expect("an artifact is left"),
-        };
-        placed.insert(next);
-        order.push(next);
-        for u in users.get(next).into_iter().flatten() {
-            let n = waiting.get_mut(u).expect("a user waits");
-            *n = n.saturating_sub(1);
-            if *n == 0 && !placed.contains(u) {
-                ready.insert(*u);
-            }
-        }
-    }
+    let order = chain_order(&inputs);
 
     let mut chains = Vec::new();
     let mut links = Vec::new();
@@ -630,31 +583,8 @@ pub(crate) fn history_refs(docs: &[&Value]) -> History {
         }
     };
 
-    // Track which artifacts are replaced by which other artifacts (via a
-    // cross-artifact `replaces` parent), and which specific `(artifact, version)`
-    // pairs were compacted into their own next version (a self-`replaces` parent).
-    let mut replaced_by: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    let mut compacted_versions: BTreeSet<(&str, u64)> = BTreeSet::new();
-    for (artifact, versions) in &by_artifact {
-        for (&version, &doc) in versions {
-            for (rep_art, rep_ver) in replaces_parents(doc) {
-                if rep_art == *artifact && rep_ver < version {
-                    compacted_versions.insert((artifact.as_str(), version));
-                } else if let Some((k, _)) = by_artifact.get_key_value(&rep_art) {
-                    if rep_art != *artifact {
-                        replaced_by
-                            .entry(k.as_str())
-                            .or_default()
-                            .insert(artifact.as_str());
-                    }
-                }
-            }
-        }
-    }
-
-    // Track `derived_from` edges between artifacts so we can identify carried
-    // items and propagate supersession backward across repeated compactions.
-    let mut derived_edges: Vec<Vec<usize>> = vec![Vec::new(); items.len()];
+    // The refs of each item: what it supersedes and what it derives from.
+    // The state and the superseders come from [`crate::state::solve`].
     for i in 0..items.len() {
         let artifact = items[i].artifact.clone();
         let in_latest = items[i].last_version == latest_version[artifact.as_str()];
@@ -663,134 +593,38 @@ pub(crate) fn history_refs(docs: &[&Value]) -> History {
             let rel = str_of(r, "rel");
             let other_artifact = !crate::diff::local_ref(r, &artifact);
             if rel == "supersedes" && in_latest && !rejected {
-                let (t, reference) = target(&items, &artifact, r);
+                let (_, reference) = target(&items, &artifact, r);
                 push_new(&mut items[i].supersedes, reference);
-                if let Some(t) = t {
-                    let by = items[i].reference.clone();
-                    push_new(&mut items[t].superseded_by, by);
-                }
             } else if rel == "derived_from" && other_artifact {
                 let (t, reference) = target(&items, &artifact, r);
                 push_new(&mut items[i].derived_from, reference);
                 if let Some(t) = t {
                     let into = items[i].reference.clone();
                     push_new(&mut items[t].derived_into, into);
-                    if !derived_edges[t].contains(&i) {
-                        derived_edges[t].push(i);
-                    }
                 }
             }
         }
     }
 
-    // Add same-artifact supersession recorded on removal steps before
-    // propagating supersession backward across carried items.
-    for i in 0..items.len() {
-        let latest_v = latest_version[items[i].artifact.as_str()];
-        let item = &items[i];
-        let removed_by: Vec<String> = match item.steps.last() {
-            Some(s) if item.last_version < latest_v && s.change == Change::Superseded => {
-                let artifact = &item.artifact;
-                s.by.iter()
-                    .map(|id| match index.get(&format!("{artifact}#{id}")) {
-                        Some(&j) => items[j].reference.clone(),
-                        None => crate::reference_string(artifact, Some(s.version), id),
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
-        };
-        let item = &mut items[i];
-        for by in removed_by {
-            push_new(&mut item.superseded_by, by);
-        }
-    }
-
-    // Precompute which items were removed by a compacted next version and
-    // which outgoing `derived_from` edges actually carry an item across a
-    // compaction (rather than an ordinary `derived_from` link such as FR1
-    // derived from D1).
-    let removed_by_compaction: Vec<bool> = (0..items.len())
-        .map(|i| {
-            let art = items[i].artifact.as_str();
-            let latest_v = latest_version[art];
-            items[i].last_version < latest_v
-                && items[i].steps.last().is_some_and(|s| {
-                    s.change == Change::Dropped && compacted_versions.contains(&(art, s.version))
-                })
-        })
-        .collect();
-    let carried_edges: Vec<Vec<usize>> = (0..items.len())
-        .map(|i| {
-            derived_edges[i]
-                .iter()
-                .copied()
-                .filter(|&j| {
-                    is_carrying_link(&items[i], &items[j], &replaced_by, removed_by_compaction[i])
-                })
-                .collect()
-        })
-        .collect();
-
-    // Propagate supersession backward across repeated compactions using a
-    // reverse worklist seeded only with items that already have superseders.
-    let mut carried_from: Vec<Vec<usize>> = vec![Vec::new(); items.len()];
-    for (src, targets) in carried_edges.iter().enumerate() {
-        for &dst in targets {
-            carried_from[dst].push(src);
-        }
-    }
-    let mut queue: std::collections::VecDeque<usize> = items
-        .iter()
-        .enumerate()
-        .filter(|(_, it)| !it.superseded_by.is_empty())
-        .map(|(idx, _)| idx)
-        .collect();
-    while let Some(dst) = queue.pop_front() {
-        let sups: Vec<String> = items[dst].superseded_by.clone();
-        for &src in &carried_from[dst] {
-            let mut added = false;
-            for by in &sups {
-                if !items[src].superseded_by.contains(by) {
-                    items[src].superseded_by.push(by.clone());
-                    added = true;
-                }
-            }
-            if added {
-                queue.push_back(src);
+    let mut outline = crate::state::Outline::default();
+    for &artifact in &order {
+        for (seq, doc) in by_artifact[artifact].values().enumerate() {
+            if let Some(p) = crate::state::Parsed::from_value(doc) {
+                outline.add(&p, crate::state::Rank::Current, seq as u64, true);
             }
         }
     }
-
-    for i in 0..items.len() {
-        let latest_v = latest_version[items[i].artifact.as_str()];
-        let carried = !carried_edges[i].is_empty();
-        let compacted = removed_by_compaction[i];
-        let settled = is_settled(&latest[i]);
-        let item = &mut items[i];
-        item.state = if !item.superseded_by.is_empty() {
-            ItemState::Superseded
-        } else if carried {
-            ItemState::Carried
-        } else if item.last_version < latest_v {
-            if compacted && item.status == "rejected" {
-                ItemState::Rejected
-            } else if compacted && settled {
-                if item.status == "accepted" {
-                    ItemState::InForce
-                } else {
-                    ItemState::Proposed
-                }
-            } else {
-                ItemState::Dropped
-            }
-        } else if item.status == "rejected" {
-            ItemState::Rejected
-        } else if item.status == "accepted" {
-            ItemState::InForce
-        } else {
-            ItemState::Proposed
-        };
+    let order_syms: Vec<crate::state::Sym> =
+        order.iter().filter_map(|a| outline.syms.get(a)).collect();
+    for s in crate::state::solve(&outline, &order_syms) {
+        let key = format!(
+            "{}#{}",
+            outline.syms.name(s.artifact),
+            outline.syms.name(s.id)
+        );
+        let i = index[&key];
+        items[i].state = s.state;
+        items[i].superseded_by = s.superseded_by;
     }
 
     History {
@@ -1170,6 +1004,37 @@ mod tests {
         let h = history(&[v1]);
         assert_eq!(h.item("pa_1#D1").unwrap().state, ItemState::Superseded);
         assert_eq!(h.item("pa_1#D2").unwrap().supersedes, vec!["pa_1@1#D1"]);
+    }
+
+    #[test]
+    fn a_superseder_counts_when_its_version_removes_the_item() {
+        // D2 supersedes D1 in the version that removes D1, then D2 changes
+        // and loses the ref, and a rejected D3 supersedes nothing.
+        let v1 = doc(
+            1,
+            json!([
+                {"id": "D1", "type": "decision", "text": "Old.", "status": "accepted"},
+                {"id": "R1", "type": "risk", "text": "Late.", "status": "accepted"}
+            ]),
+        );
+        let v2 = doc(
+            2,
+            json!([
+                {"id": "D2", "type": "decision", "text": "New.", "status": "accepted",
+                 "refs": [{"item": "D1", "rel": "supersedes"}]},
+                {"id": "D3", "type": "decision", "text": "No.", "status": "rejected",
+                 "refs": [{"item": "R1", "rel": "supersedes"}]}
+            ]),
+        );
+        let v3 = doc(
+            3,
+            json!([{"id": "D2", "type": "decision", "text": "Newer.", "status": "accepted"}]),
+        );
+        let h = history(&[v1, v2, v3]);
+        let d1 = h.item("pa_1#D1").unwrap();
+        assert_eq!(d1.state, ItemState::Superseded);
+        assert_eq!(d1.superseded_by, vec!["pa_1@3#D2"]);
+        assert_eq!(h.item("pa_1#R1").unwrap().state, ItemState::Dropped);
     }
 
     #[test]

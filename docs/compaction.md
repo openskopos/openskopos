@@ -230,6 +230,12 @@ write the archive to a custom path.
 `@openskopos/core`) searches current documents and compressed archives together:
 
 - Each matching item appears once with its newest known version and status.
+- Each hit has `state`, the state of the item in the history of every document
+  and archive given, as `skopos history` gives it (`in_force`, `proposed`,
+  `rejected`, `superseded`, `carried` or `dropped`), and `superseded_by` when
+  other items supersede it. An old item that is still `accepted` in its own
+  artifact shows as `superseded` or `carried` after a later artifact or a
+  compaction replaces it.
 - Each hit is labeled with `source` (`current` or `archive`), with current hits
   listed first.
 - If a query matched only an earlier version before the item was edited,
