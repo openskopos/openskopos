@@ -4,7 +4,7 @@ This file lists the changes to the OpenSkopos format, by format version. While
 the format is at 0.x, each 0.y version can have breaking changes. Each entry
 lists every breaking change, so that tools can migrate documents.
 
-## 0.3 (2026-11-29)
+## 0.3 (2026-11-30)
 
 Breaking change: adds the `replaces` parent `rel` for compaction and merge.
 A 0.2 validator rejects a document that uses `replaces`. A 0.2 document is a
