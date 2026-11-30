@@ -51,6 +51,12 @@ and 0.2.
   `decider`, `owner`, `approver`, `proposed_by`, `decided_by`,
   `resolution.decided_by`, and `evidence[].speaker`.
 - `skopos history` orders artifact chains in linear time with Kahn's algorithm.
+- `skopos compact` keeps the items of a replaced artifact that `skopos
+  history` still shows in force or proposed, because the replacing artifact
+  neither carries nor supersedes them. Before, it dropped every item of an
+  artifact with a `replaces` parent pointing to it, with no warning. Such an
+  artifact never gets a new version: its current items fold into a new
+  artifact with the other artifacts of its kind (fix release 0.3.1).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

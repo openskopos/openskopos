@@ -19,6 +19,10 @@
     {
       "case": "05-repeated-compaction",
       "description": "Two specs fold into C with replaces parents, then D supersedes C#D1 and C+D fold into E. A#D1 and C#D1 are both superseded by D#D1, while A#D2 and C#D2 are carried through to E."
+    },
+    {
+      "case": "06-partial-replacement",
+      "description": "A second spec replaces the first one with a replaces parent, but supersedes only D2 and derives from only FR1. FR1 is carried and D2 is superseded, while D1 of the first spec stays in force: a compaction must keep it."
     }
   ]
 }

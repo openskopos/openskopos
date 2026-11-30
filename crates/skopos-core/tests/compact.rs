@@ -862,3 +862,61 @@ fn single_unchanged_glossary_with_same_name_terms_is_not_disturbed() {
     assert_eq!(c.unchanged.len(), 1);
     assert_eq!(c.unchanged[0].kind, "glossary");
 }
+
+/// Compaction and history agree on what is current: in each history
+/// conformance case, an item that history holds in force or proposed is in a
+/// draft, in an unchanged artifact or carried item, or left out with a reason.
+#[test]
+fn compaction_keeps_every_item_that_history_holds_current() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/history");
+    let index: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("index.json")).unwrap()).unwrap();
+    for case in index["cases"].as_array().unwrap() {
+        let name = case["case"].as_str().unwrap();
+        let mut docs = vec![];
+        for entry in std::fs::read_dir(dir.join(name)).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.ends_with("expected.json") {
+                docs.push(
+                    serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap(),
+                );
+            }
+        }
+        let c = run(&docs);
+        let mut kept: BTreeMap<String, ()> = BTreeMap::new();
+        for u in &c.unchanged {
+            for d in docs.iter().filter(|d| d["id"] == u.artifact.as_str()) {
+                for i in d["items"].as_array().unwrap() {
+                    kept.insert(format!("{}#{}", u.artifact, i["id"].as_str().unwrap()), ());
+                }
+            }
+        }
+        for d in &c.drafts {
+            let art = d.doc["id"].as_str().unwrap();
+            for i in d.doc["items"].as_array().unwrap() {
+                kept.insert(format!("{art}#{}", i["id"].as_str().unwrap()), ());
+                for r in i["refs"].as_array().into_iter().flatten() {
+                    if r["rel"] == "derived_from" {
+                        let from = r["artifact"].as_str().unwrap_or(art);
+                        kept.insert(format!("{from}#{}", r["item"].as_str().unwrap()), ());
+                    }
+                }
+            }
+        }
+        for l in &c.left_out {
+            let (art, rest) = l.reference.split_once('@').unwrap();
+            let id = rest.split_once('#').unwrap().1;
+            kept.insert(format!("{art}#{id}"), ());
+        }
+        for item in history(&docs).items {
+            if matches!(item.state, ItemState::InForce | ItemState::Proposed) {
+                assert!(
+                    kept.contains_key(&item.key),
+                    "{name}: history holds {} {}, but the compaction loses it",
+                    item.key,
+                    item.state.words()
+                );
+            }
+        }
+    }
+}

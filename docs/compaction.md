@@ -117,6 +117,13 @@ updates the links and metadata automatically:
 - Critique targets: If an open critique has a `target` pointing to a carried
   item, its `target` is updated to the new artifact and item ID.
 
+An artifact that another artifact already replaces (a `replaces` parent from a
+different artifact) never gets a new version. When it still has items in
+force or proposed, because the replacing artifact neither supersedes them nor
+carries them with `derived_from`, compaction folds those items into a new
+artifact with the other artifacts of its kind, as above. A replaced artifact
+with no such items is closed history, and compaction skips it.
+
 ## A full area before and after compaction
 
 Put those two behaviors together across an entire area. In the example below,
