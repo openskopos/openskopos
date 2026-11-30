@@ -6,7 +6,7 @@ import { createHandler } from "../src/server.js";
 
 const root = new URL("../../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
-const specText = read("spec/0.2/README.md");
+const specText = read("spec/0.3/README.md");
 const valid = read("conformance/valid/spec-all-types-v3.json");
 const badCounter = read("conformance/invalid/counter-below-highest-id.json");
 

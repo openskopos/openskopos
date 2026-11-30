@@ -392,7 +392,7 @@ export function createTools({ sk, limits, specText }) {
       name: "spec",
       title: "Read the specification",
       description:
-        "The OpenSkopos 0.2 specification (Markdown), one section of it, its JSON Schema, or the names of its rules. Read section 4 for the item types and section 10 for the Markdown format.",
+        "The OpenSkopos 0.3 specification (Markdown), one section of it, its JSON Schema, or the names of its rules. Read section 4 for the item types and section 10 for the Markdown format.",
       inputSchema: {
         type: "object",
         properties: {
@@ -416,7 +416,7 @@ export function createTools({ sk, limits, specText }) {
 export function specSection(specText, n) {
   const parts = specText.split(/^(?=## \d+\. )/m);
   if (n == null) {
-    return parts[0].trimEnd() + "\n\nCall the spec tool with `section` to read one section, or read the resource https://openskopos.org/spec/0.2/.";
+    return parts[0].trimEnd() + "\n\nCall the spec tool with `section` to read one section, or read the resource https://openskopos.org/spec/0.3/.";
   }
   const part = parts.find((p) => p.startsWith(`## ${n}. `));
   if (!part) throw new ToolError(`The specification has no section ${n}.`);

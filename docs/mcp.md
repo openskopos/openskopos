@@ -101,8 +101,8 @@ document back gives it in the format of the input, or in the format that you
 ask for. The tools do not change files. Your agent writes the result to disk.
 
 The server also has two resources: the
-[specification 0.2](../spec/0.2/README.md) and the
-[JSON Schema 0.2](../schema/artifact/0.2.json).
+[specification 0.3](../spec/0.3/README.md) and the
+[JSON Schema 0.3](../schema/artifact/0.3.json).
 
 ## Limits
 

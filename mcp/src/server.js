@@ -187,23 +187,23 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
 
   const resources = () => [
     {
-      uri: "https://openskopos.org/spec/0.2/",
-      name: "spec-0.2",
-      title: "OpenSkopos specification 0.2",
+      uri: "https://openskopos.org/spec/0.3/",
+      name: "spec-0.3",
+      title: "OpenSkopos specification 0.3",
       mimeType: "text/markdown",
       description: "The file format: documents, items, IDs, versions, rules and Markdown.",
     },
     {
       uri: sk.schemaUrl(),
-      name: "schema-0.2",
-      title: "OpenSkopos JSON Schema 0.2",
+      name: "schema-0.3",
+      title: "OpenSkopos JSON Schema 0.3",
       mimeType: "application/schema+json",
-      description: "The JSON Schema of a document of format 0.2.",
+      description: "The JSON Schema of a document of format 0.3.",
     },
   ];
 
   const resourceText = (uri) => {
-    if (uri === "https://openskopos.org/spec/0.2/") return { mimeType: "text/markdown", text: specText };
+    if (uri === "https://openskopos.org/spec/0.3/") return { mimeType: "text/markdown", text: specText };
     if (uri === sk.schemaUrl()) return { mimeType: "application/schema+json", text: sk.schema() };
     return null;
   };

@@ -13,7 +13,7 @@ on:
     paths:
       - "mcp/**"
       # The bundle also contains the specification and the logo.
-      - "spec/0.2/README.md"
+      - "spec/0.3/README.md"
       - "brand/avatar-512-*.png"
       - "brand/favicon.svg"
       - ".github/workflows/deploy-mcp.yml"

@@ -1,6 +1,6 @@
 // History: several versions of one or more artifacts, read as one story with
 // core.history. Which decisions are in force now, which changed, and which
-// were superseded, dropped or rejected.
+// were superseded, carried, dropped or rejected.
 import { useMemo, useState } from "preact/hooks";
 import { core, type Document, type History as HistoryResult, type ItemHistory, type ItemState } from "../core";
 import { detectFormat, read } from "../doc";
@@ -10,7 +10,7 @@ import { schemaInfo } from "../schema";
 import { copy, DropArea, mdSession, openFiles, Segmented, useStored, type TextFile } from "../ui";
 
 type Filter = "now" | "all" | "changed" | "superseded" | "dropped" | "rejected" | "proposed";
-const stateLabel: Record<ItemState, string> = { in_force: "in force", proposed: "proposed", rejected: "rejected", superseded: "superseded", dropped: "dropped" };
+const stateLabel: Record<ItemState, string> = { in_force: "in force", proposed: "proposed", rejected: "rejected", superseded: "superseded", carried: "carried", dropped: "dropped" };
 
 export function History(_: { go: Go; incoming?: Handoff }) {
   const [files, setFiles] = useStored<TextFile[]>("history:files", []);
@@ -169,7 +169,7 @@ function ItemRow({ item, versions, showState, open, toggle }: { item: ItemHistor
         <span class="timeline" aria-label={`Life across versions ${versions.join(", ")}`}>
           {versions.map((v) => {
             const s = byVersion.get(v);
-            const present = v >= item.first_version && (item.state !== "dropped" && item.state !== "superseded" ? true : v <= item.last_version);
+            const present = v >= item.first_version && v <= item.last_version;
             const kind = s ? s.change : present ? "seen" : "none";
             return <i class={`tick t-${kind}`} title={`v${v}: ${s ? s.change : present ? "carried over" : "not in this version"}`} />;
           })}

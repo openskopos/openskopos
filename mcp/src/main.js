@@ -6,7 +6,7 @@ import * as BunnySDK from "@bunny.net/edgescript-sdk";
 import process from "node:process";
 import * as sk from "@openskopos/core";
 import wasmBase64 from "@openskopos/core/skopos_bg.wasm";
-import specText from "../../spec/0.2/README.md";
+import specText from "../../spec/0.3/README.md";
 import iconLight from "../../brand/avatar-512-light.png";
 import iconDark from "../../brand/avatar-512-dark.png";
 import iconSvg from "../../brand/favicon.svg";
