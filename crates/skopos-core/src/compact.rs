@@ -465,8 +465,12 @@ pub fn compact(
             ));
         }
     }
-    // Artifacts already replaced by another artifact in `docs` or `context`
-    // are closed history and are not compacted again.
+    // Artifacts already replaced by another artifact in `docs` or `context`.
+    // Such an artifact never gets a new version (specification 8.2), but an
+    // item of it that history still holds current, because the replacing
+    // artifact neither carries nor supersedes it, stays current: compaction
+    // folds it into a new artifact with the other sources of its kind. A
+    // replaced artifact with no such item is closed history and is skipped.
     let mut replaced: BTreeSet<&str> = BTreeSet::new();
     for doc in docs.iter().chain(options.context.iter()) {
         let doc_id = s(doc, "id");
@@ -486,7 +490,17 @@ pub fn compact(
     }
     let mut kinds: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for (id, doc) in &latest {
-        if replaced.contains(id) {
+        if replaced.contains(id)
+            && !items(doc).iter().any(|item| {
+                let key = format!("{id}#{}", s(item, "id"));
+                let st = state
+                    .get(key.as_str())
+                    .copied()
+                    .unwrap_or(ItemState::InForce);
+                st != ItemState::Carried
+                    && reason(item, st, accepted_superseded.contains(key.as_str())).is_none()
+            })
+        {
             continue;
         }
         kinds.entry(s(doc, "kind")).or_default().push(doc);
@@ -507,6 +521,11 @@ pub fn compact(
                     .get(key.as_str())
                     .copied()
                     .unwrap_or(ItemState::InForce);
+                // Only an item of a replaced artifact can be carried, and its
+                // successor is already current where it was carried.
+                if st == ItemState::Carried {
+                    continue;
+                }
                 if let Some(r) = reason(item, st, accepted_superseded.contains(key.as_str())) {
                     left_out.push(LeftOut {
                         reference: format!(
@@ -679,8 +698,11 @@ pub fn compact(
         if carried.is_empty() && sources.is_empty() {
             continue;
         }
-        let is_unchanged = if sources.len() == 1 {
-            let src = sources[0];
+        // A replaced artifact never continues: its current items move to a
+        // new artifact.
+        let single =
+            (sources.len() == 1 && !replaced.contains(s(sources[0], "id"))).then(|| sources[0]);
+        let is_unchanged = if let Some(src) = single {
             let src_id = s(src, "id");
             let same_items = carried.len() == items(src).len()
                 && carried
@@ -712,7 +734,7 @@ pub fn compact(
             continue;
         }
 
-        let continues = (sources.len() == 1).then(|| sources[0]);
+        let continues = single;
         let artifact = match continues {
             Some(doc) => s(doc, "id").to_string(),
             None => {

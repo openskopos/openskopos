@@ -1,0 +1,80 @@
+{
+  "chains": [
+    {
+      "artifact": "pa_3Rk7Tn2Vb8Mx5Qw1",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "artifact": "pa_6Jd9Hc4Fs1Lp7Ze2",
+      "versions": [
+        1
+      ]
+    }
+  ],
+  "warnings": 0,
+  "items": {
+    "pa_3Rk7Tn2Vb8Mx5Qw1#D1": {
+      "state": "in_force",
+      "changes": [
+        [
+          1,
+          "added"
+        ]
+      ],
+      "superseded_by": []
+    },
+    "pa_3Rk7Tn2Vb8Mx5Qw1#D2": {
+      "state": "superseded",
+      "changes": [
+        [
+          1,
+          "added"
+        ]
+      ],
+      "superseded_by": [
+        "pa_6Jd9Hc4Fs1Lp7Ze2@1#D1"
+      ]
+    },
+    "pa_3Rk7Tn2Vb8Mx5Qw1#FR1": {
+      "state": "carried",
+      "changes": [
+        [
+          1,
+          "added"
+        ]
+      ],
+      "superseded_by": [],
+      "derived_into": [
+        "pa_6Jd9Hc4Fs1Lp7Ze2@1#FR1"
+      ]
+    },
+    "pa_6Jd9Hc4Fs1Lp7Ze2#D1": {
+      "state": "in_force",
+      "changes": [
+        [
+          1,
+          "added"
+        ]
+      ],
+      "superseded_by": [],
+      "supersedes": [
+        "pa_3Rk7Tn2Vb8Mx5Qw1@1#D2"
+      ]
+    },
+    "pa_6Jd9Hc4Fs1Lp7Ze2#FR1": {
+      "state": "in_force",
+      "changes": [
+        [
+          1,
+          "added"
+        ]
+      ],
+      "superseded_by": [],
+      "derived_from": [
+        "pa_3Rk7Tn2Vb8Mx5Qw1@1#FR1"
+      ]
+    }
+  }
+}
