@@ -161,6 +161,12 @@ export interface AssignedId {
 export interface AssignIdsResult {
   /** The document with the new IDs and counters. */
   doc: Document;
+  /** The new document `id`, if it was missing. */
+  artifact_id?: string;
+  /** New participant IDs (`P1`, `P2`, ...), in the order of `participants`. */
+  participants: AssignedId[];
+  /** True if any participant names were resolved to `P<n>` IDs. */
+  participant_refs_changed: boolean;
   assigned: AssignedId[];
   counters_changed: boolean;
 }
@@ -280,7 +286,7 @@ export interface HistoryLink {
 
 export interface HistoryWarning { artifact: string | null; message: string; }
 
-export type ItemState = "in_force" | "proposed" | "rejected" | "superseded" | "dropped";
+export type ItemState = "in_force" | "proposed" | "rejected" | "superseded" | "carried" | "dropped";
 
 /** One step in the life of an item. */
 export interface HistoryStep {
@@ -332,6 +338,82 @@ export interface History {
 export interface HistoryTextOptions {
   /** Show only the versions after this version number. */
   since?: number;
+}
+
+/** One draft of `compact`. */
+export interface CompactDraft {
+  kind: string;
+  /** True for a new artifact, false for the next version of its only source. */
+  new_artifact: boolean;
+  /** The latest version of each source, as `<artifact>@<version>`. */
+  sources: string[];
+  items: number;
+  doc: Document;
+}
+
+/** An item that `compact` left out, and why. */
+export interface CompactLeftOut {
+  reference: string;
+  type: string;
+  reason: "rejected" | "superseded" | "answered" | "resolved" | "refuted" | "duplicate";
+  /** For a duplicate term: the term that is kept. */
+  kept?: string;
+}
+
+/** A kind that needed no draft. */
+export interface CompactUnchanged {
+  kind: string;
+  artifact: string;
+  version: number;
+}
+
+/** The result of `compact`. */
+export interface Compaction {
+  drafts: CompactDraft[];
+  /** Kinds that need no draft. */
+  unchanged: CompactUnchanged[];
+  left_out: CompactLeftOut[];
+  /** Terms with one name and conflicting definitions or detail, as IDs in the glossary draft. */
+  conflicts: { term: string; items: string[] }[];
+  warnings: HistoryWarning[];
+}
+
+/** Options for `compact` and `compactText`. */
+export interface CompactOptions {
+  /** The time for created_at of each draft. Default: now. */
+  now?: string;
+  /** Read-only documents from outside the compacted area for cross-area supersession. */
+  context?: Document[];
+  /** Optional titles for newly created artifacts, keyed by kind. */
+  titles?: Record<string, string>;
+}
+
+/** Where the newest known version of a search hit lives. */
+export type SearchSource = "current" | "archive";
+
+/** One matching item returned by `search` or `searchArchive`. */
+export interface SearchHit {
+  reference: string;
+  artifact: string;
+  item: string;
+  type: string;
+  status: string;
+  version: number;
+  source: SearchSource;
+  matched_version: number;
+  matched_source: SearchSource;
+  matched_in_latest: boolean;
+  versions_matched: number;
+  text: string;
+  removed_in_version?: number;
+}
+
+/** The result of `search` or `searchArchive`. */
+export interface SearchResult {
+  documents: number;
+  documents_parsed: number;
+  items_scanned: number;
+  hits: SearchHit[];
 }
 
 /** Options for `merge` and `mergeText`. */
@@ -432,6 +514,7 @@ export interface RenderTerminalOptions {
 export interface CliHost {
   readFile(path: string): Uint8Array;
   writeFile(path: string, text: string): void;
+  writeBytes?(path: string, bytes: Uint8Array): void;
   exists(path: string): boolean;
   isDir(path: string): boolean;
   readDir(path: string): string[];
@@ -521,6 +604,10 @@ fn format_of(format: &str) -> Result<Format, JsValue> {
 #[derive(Serialize)]
 struct AssignIdsResult<'a> {
     doc: &'a Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artifact_id: Option<&'a str>,
+    participants: &'a [AssignedId],
+    participant_refs_changed: bool,
     assigned: &'a [AssignedId],
     counters_changed: bool,
 }
@@ -675,18 +762,22 @@ pub fn to_yaml(
     Ok(skopos_core::to_yaml(&from_js(&doc, "doc")?))
 }
 
-/// Gives an ID to each item that has none, and updates `id_counters`
-/// (specification section 7). Returns a new document and does not change the
-/// one you give. Throws a `SkoposError` with the problems if an item that
+/// Gives an ID to the document, participants, and items that have none, and
+/// updates `id_counters` (specification sections 3.1 and 7). Returns a new
+/// document and does not change the one you give. Existing non-empty IDs are
+/// never overwritten. Throws a `SkoposError` with the problems if an item that
 /// needs an ID has no known type.
 #[wasm_bindgen(js_name = assignIds, unchecked_return_type = "AssignIdsResult")]
 pub fn assign_ids(
     #[wasm_bindgen(unchecked_param_type = "Document")] doc: JsValue,
 ) -> Result<JsValue, JsValue> {
     let mut doc = from_js(&doc, "doc")?;
-    match skopos_core::assign_ids(&mut doc) {
+    match skopos_core::assign_ids_with(&mut doc, &mut new_artifact_id) {
         Ok(report) => Ok(to_js(&AssignIdsResult {
             doc: &doc,
+            artifact_id: report.artifact_id.as_deref(),
+            participants: &report.participants,
+            participant_refs_changed: report.participant_refs_changed,
             assigned: &report.assigned,
             counters_changed: report.counters_changed,
         })),
@@ -710,13 +801,13 @@ pub fn parse_item_id(id: &str) -> JsValue {
     }
 }
 
-/// The JSON Schema of format 0.2, as text.
+/// The JSON Schema of format 0.3, as text.
 #[wasm_bindgen]
 pub fn schema() -> String {
     skopos_core::SCHEMA.to_string()
 }
 
-/// The URL of the JSON Schema of format 0.2.
+/// The URL of the JSON Schema of format 0.3.
 #[wasm_bindgen(js_name = schemaUrl)]
 pub fn schema_url() -> String {
     skopos_core::SCHEMA_URL.to_string()
@@ -1036,6 +1127,63 @@ pub fn merge_text(
     Ok(merge_of(&main, &other, &options)?.to_text())
 }
 
+fn compact_of(
+    docs: &JsValue,
+    options: &Option<JsValue>,
+) -> Result<skopos_core::compact::Compaction, JsValue> {
+    let docs = from_js(docs, "docs")?;
+    let docs = docs
+        .as_array()
+        .ok_or_else(|| type_error("docs must be a list of documents"))?;
+    let options = from_js_opt(options, "options")?;
+    let now = option_string(&options, "now").unwrap_or_else(now);
+    let context: Vec<Value> = match options.as_ref().and_then(|o| o.get("context")) {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(list)) => list.clone(),
+        Some(_) => return Err(type_error("options.context must be a list of documents")),
+    };
+    let mut titles = std::collections::BTreeMap::new();
+    match options.as_ref().and_then(|o| o.get("titles")) {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(map)) => {
+            for (k, v) in map {
+                let title = v
+                    .as_str()
+                    .ok_or_else(|| type_error("options.titles values must be strings"))?;
+                titles.insert(k.clone(), title.to_string());
+            }
+        }
+        Some(_) => return Err(type_error("options.titles must be an object")),
+    }
+    let options = skopos_core::compact::Options {
+        now: Some(now),
+        context: &context,
+        titles,
+    };
+    skopos_core::compact::compact(docs, &options, &mut new_artifact_id)
+        .map_err(|p| problems_error(&[p]))
+}
+
+/// Compacts the documents of one area: every version of each artifact. The
+/// current items go into one draft per kind, and terms into the glossary
+/// draft. Returns the drafts, the items left out and the term conflicts.
+#[wasm_bindgen(unchecked_return_type = "Compaction")]
+pub fn compact(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CompactOptions")] options: Option<JsValue>,
+) -> Result<JsValue, JsValue> {
+    Ok(to_js(&compact_of(&docs, &options)?))
+}
+
+/// `compact(docs, options)` as text, as `skopos compact` writes it.
+#[wasm_bindgen(js_name = compactText)]
+pub fn compact_text(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "CompactOptions")] options: Option<JsValue>,
+) -> Result<String, JsValue> {
+    Ok(compact_of(&docs, &options)?.to_text())
+}
+
 /// The open conflicts of a merged document.
 #[wasm_bindgen(unchecked_return_type = "OpenConflict[]")]
 pub fn conflicts(
@@ -1080,6 +1228,8 @@ extern "C" {
     fn read_file(this: &CliHost, path: &str) -> Result<Uint8Array, JsValue>;
     #[wasm_bindgen(method, catch, js_name = writeFile)]
     fn write_file(this: &CliHost, path: &str, text: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = writeBytes)]
+    fn write_bytes(this: &CliHost, path: &str, bytes: &Uint8Array) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch)]
     fn exists(this: &CliHost, path: &str) -> Result<bool, JsValue>;
     #[wasm_bindgen(method, catch, js_name = isDir)]
@@ -1192,6 +1342,22 @@ impl skopos::Host for JsHost {
     fn write(&mut self, path: &Path, text: &str) -> io::Result<()> {
         self.js
             .write_file(&path_str(path), text)
+            .map_err(|e| self.error(e))
+    }
+
+    fn write_bytes(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let has = Reflect::get(&self.js, &JsValue::from_str("writeBytes"))
+            .ok()
+            .is_some_and(|v| v.is_function());
+        if !has {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "CliHost.writeBytes is not implemented",
+            ));
+        }
+        let arr = Uint8Array::from(bytes);
+        self.js
+            .write_bytes(&path_str(path), &arr)
             .map_err(|e| self.error(e))
     }
 
@@ -1328,4 +1494,86 @@ pub fn render_terminal(
 #[wasm_bindgen]
 pub fn stylesheet() -> String {
     render::STYLESHEET.to_string()
+}
+
+/// Searches a `.skopos.jsonl.zst` archive, given as bytes, for a word or
+/// phrase. Each matching item appears once, with its newest version and
+/// whether it matched in the latest version or only an older one.
+#[wasm_bindgen(js_name = searchArchive, unchecked_return_type = "SearchResult")]
+pub fn search_archive(bytes: &[u8], query: &str) -> Result<JsValue, JsValue> {
+    skopos_core::search::search_archive(bytes, query)
+        .map(|r| to_js(&r))
+        .map_err(|e| type_error(&e))
+}
+
+/// Searches a `.skopos.jsonl.zst` archive and returns human-readable text.
+#[wasm_bindgen(js_name = searchArchiveText)]
+pub fn search_archive_text(bytes: &[u8], query: &str) -> Result<String, JsValue> {
+    skopos_core::search::search_archive(bytes, query)
+        .map(|r| r.to_text())
+        .map_err(|e| type_error(&e))
+}
+
+/// Encodes a list of documents as a `.skopos.jsonl.zst` archive.
+#[wasm_bindgen(js_name = encodeArchive)]
+pub fn encode_archive(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+) -> Result<Uint8Array, JsValue> {
+    let docs = from_js(&docs, "docs")?;
+    let docs = docs
+        .as_array()
+        .ok_or_else(|| type_error("docs must be a list of documents"))?;
+    let bytes = skopos_core::search::encode_archive(docs).map_err(|e| type_error(&e))?;
+    Ok(Uint8Array::from(bytes.as_slice()))
+}
+
+fn run_search(
+    docs: &JsValue,
+    archives: &JsValue,
+    query: &str,
+) -> Result<skopos_core::search::SearchResult, JsValue> {
+    let docs = from_js(docs, "docs")?;
+    let docs = docs
+        .as_array()
+        .ok_or_else(|| type_error("docs must be a list of documents"))?;
+    let mut s = skopos_core::search::Search::new(query);
+    if !archives.is_undefined() && !archives.is_null() {
+        if !Array::is_array(archives) {
+            return Err(type_error("archives must be a list of Uint8Array values"));
+        }
+        let list = Array::from(archives);
+        for item in list.iter() {
+            if !item.is_instance_of::<Uint8Array>() {
+                return Err(type_error("each archive must be a Uint8Array"));
+            }
+            let bytes = Uint8Array::new(&item).to_vec();
+            s.add_archive(bytes.as_slice())
+                .map_err(|e| type_error(&e))?;
+        }
+    }
+    s.add_docs(docs).map_err(|e| type_error(&e))?;
+    Ok(s.finish())
+}
+
+/// Searches current documents and zero or more `.skopos.jsonl.zst` archives
+/// together, highlighting which hits are `current` and which live only in
+/// `archive`.
+#[wasm_bindgen(unchecked_return_type = "SearchResult")]
+pub fn search(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] archives: JsValue,
+    query: &str,
+) -> Result<JsValue, JsValue> {
+    Ok(to_js(&run_search(&docs, &archives, query)?))
+}
+
+/// Searches current documents and zero or more `.skopos.jsonl.zst` archives
+/// and returns human-readable text.
+#[wasm_bindgen(js_name = searchText)]
+pub fn search_text(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] archives: JsValue,
+    query: &str,
+) -> Result<String, JsValue> {
+    Ok(run_search(&docs, &archives, query)?.to_text())
 }

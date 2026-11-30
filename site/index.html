@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSkopos: an open format for team decisions in spec-driven development</title>
-<meta name="description" content="OpenSkopos records the decisions that a team makes before an AI agent builds the work. It comes before OpenSpec, GitHub Spec Kit and Kiro, and exports to them.">
+<title>OpenSkopos: an open format and toolset for team decisions</title>
+<meta name="description" content="OpenSkopos is an open file format and toolset for the decisions that a team makes before work is handed over to an AI agent. It comes before OpenSpec, GitHub Spec Kit and Kiro, and exports to them.">
 <link rel="canonical" href="https://openskopos.org/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OpenSkopos">
-<meta property="og:title" content="OpenSkopos: an open format for team decisions in spec-driven development">
-<meta property="og:description" content="OpenSkopos records the decisions that a team makes before an AI agent builds the work. It comes before OpenSpec, GitHub Spec Kit and Kiro, and exports to them.">
+<meta property="og:title" content="OpenSkopos: an open format and toolset for team decisions">
+<meta property="og:description" content="OpenSkopos is an open file format and toolset for the decisions that a team makes before work is handed over to an AI agent. It comes before OpenSpec, GitHub Spec Kit and Kiro, and exports to them.">
 <meta property="og:url" content="https://openskopos.org/">
 <meta property="og:image" content="https://openskopos.org/og.png">
 <meta name="twitter:card" content="summary">
@@ -23,14 +23,14 @@
       "@type": "WebSite",
       "name": "OpenSkopos",
       "url": "https://openskopos.org/",
-      "description": "An open, vendor-neutral file format for the decisions that a team makes before an AI agent builds the work."
+      "description": "An open, vendor-neutral file format and toolset for the decisions that a team makes before work is handed over to an AI agent."
     },
     {
       "@type": "SoftwareApplication",
       "name": "skopos",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "macOS, Linux, Windows",
-      "description": "The command line tool for OpenSkopos documents: check, convert, compare, merge and render them, and export them to OpenSpec, GitHub Spec Kit and Kiro.",
+      "description": "The command line tool for OpenSkopos documents: check, format, convert, compare, trace history, merge, compact, render, and export them to OpenSpec, GitHub Spec Kit and Kiro.",
       "url": "https://openskopos.org/docs/install/",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "codeRepository": "https://github.com/openskopos/openskopos",
@@ -48,12 +48,15 @@
     <img class="dark" src="/mark-dark.svg" alt="">
     <span><span class="open">Open</span><span class="skopos">Skopos</span></span>
   </h1>
-  <p class="lead">An open format for the decisions that a team makes before an AI agent builds the work: goals, requirements, rules, assumptions, and the reasons behind them. Every item has a stable ID that people, commits and agents can cite.</p>
+  <p class="lead">An open file format and toolset for the decisions that a team makes before work is handed over to an AI agent. The format captures goals, requirements, rules, assumptions, and the reasons behind them, each with a stable ID. The tools check consistency and keep every decision traceable over time.</p>
+  <div class="actions">
+    <a class="btn btn-primary" href="/guide/">Read the Guide</a>
+    <a class="btn" href="/docs/install/">Install skopos</a>
+    <a class="btn" href="/tools/">Try in browser</a>
+  </div>
   <ul class="links">
-    <li><a href="/tools/">Tools</a></li>
-    <li><a href="/spec/0.2/">Specification 0.2</a></li>
     <li><a href="/docs/">Documentation</a></li>
-    <li><a href="/docs/install/">Install the skopos tool</a></li>
+    <li><a href="/spec/0.3/">Specification 0.3</a></li>
     <li><a href="/docs/skill/">Agent skill</a></li>
     <li><a href="/changelog/">Changelog</a></li>
     <li><a href="https://github.com/openskopos/openskopos">GitHub</a></li>
@@ -72,7 +75,7 @@
   <p class="muted">All 0.x versions are unstable, and each new 0.y version can have breaking changes. Follow the work on <a href="https://github.com/openskopos/openskopos">GitHub</a>.</p>
 </main>
 <footer class="home">
-  <p>OpenSkopos is an open, vendor-neutral format under the <a href="https://github.com/openskopos/openskopos/blob/main/LICENSE">Apache License 2.0</a>.</p>
+  <p>OpenSkopos is an open, vendor-neutral file format and toolset under the <a href="https://github.com/openskopos/openskopos/blob/main/LICENSE">Apache License 2.0</a>.</p>
   <p class="credit">Created with 🧡 by <a href="https://clarvelo.com/?ref=openskopos">Clarvelo</a> in Berlin • <a href="https://github.com/openskopos/openskopos/blob/main/site/index.html">Source of this page</a></p>
 </footer>
 </body>

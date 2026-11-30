@@ -385,23 +385,53 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
 
 function landing(url, s, limits) {
   const endpoint = `${url.origin}/mcp`;
-  const status = s.disabled ? `<p><strong>Paused.</strong> ${escapeHtml(s.disabledMessage)}</p>` : "";
+  const status = s.disabled ? `<p class="notice"><strong>Paused.</strong> ${escapeHtml(s.disabledMessage)}</p>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenSkopos MCP server</title>
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-light.png">
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#222}code,pre{font:14px ui-monospace,monospace;background:#f4f4f4;border-radius:4px}pre{padding:.75rem;white-space:pre-wrap;overflow-wrap:anywhere}code{padding:.1rem .3rem}</style>
+<style>
+:root{--bg:#FFF7EA;--ink:#242433;--muted:#52525B;--dot:#E8512F;--line:#E7DCC9;--code-bg:#F7EEDD}
+@media (prefers-color-scheme:dark){:root{--bg:#18181B;--ink:#FAFAFA;--muted:#A1A1AA;--dot:#FF6848;--line:#3F3F46;--code-bg:#27272A}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:17px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;max-width:700px;margin:0 auto;padding:28px 16px 56px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:18px;margin-bottom:28px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-size:20px;line-height:1;text-decoration:none;color:var(--ink)}
+.brand svg{width:26px;height:26px;flex-shrink:0}
+.open{font-weight:400}.skopos{font-weight:500}
+.home{font-size:15px}
+h1{font-size:30px;line-height:1.2;letter-spacing:-.02em;font-weight:600;margin:.2em 0 .6em}
+h2{font-size:19px;line-height:1.3;font-weight:600;margin:1.7em 0 .5em;padding-top:.7em;border-top:1px solid var(--line)}
+p{margin:.75em 0}
+a{color:var(--ink);text-decoration-color:var(--dot);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+code,pre{font:0.84em/1.5 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code-bg);border-radius:4px}
+code{padding:.12em .35em;overflow-wrap:anywhere}
+pre{padding:12px 14px;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;margin:1em 0}
+.muted{color:var(--muted);font-size:15px}
+.notice{padding:12px 14px;border:1px solid var(--dot);border-radius:4px;background:var(--code-bg)}
+</style>
 </head><body>
+<header>
+  <a class="brand" href="https://openskopos.org/">
+    <svg viewBox="-44 -44 88 88" aria-hidden="true"><g transform="translate(-5 0)"><path d="M23 -31 L-20 -31 L5 0 L-20 31 L23 31" fill="none" stroke="var(--ink)" stroke-width="10" stroke-linejoin="miter" stroke-miterlimit="4"/><circle cx="31" cy="0" r="10" fill="var(--dot)"/></g></svg>
+    <span><span class="open">Open</span><span class="skopos">Skopos</span></span>
+  </a>
+  <a class="home" href="https://openskopos.org/docs/mcp/">MCP docs</a>
+</header>
 <h1>OpenSkopos MCP server</h1>
 ${status}
-<p>Check, fix, convert, render, compare and merge <a href="https://openskopos.org">OpenSkopos</a> documents from your agent. The tools run the reference implementation. The server stores no documents. It needs no account.</p>
+<p>Check, fix, convert, render, compare and merge <a href="https://openskopos.org/">OpenSkopos</a> documents from your agent. The tools run the reference implementation. The server stores no documents and needs no account.</p>
+<h2>Connect an agent</h2>
 <p>Endpoint (Streamable HTTP): <code>${escapeHtml(endpoint)}</code></p>
 <pre>claude mcp add --transport http openskopos ${escapeHtml(endpoint)}
 codex mcp add openskopos --url ${escapeHtml(endpoint)}
 amp mcp add openskopos ${escapeHtml(endpoint)}</pre>
 <p>Cursor and VS Code: add a server with <code>"url": "${escapeHtml(endpoint)}"</code>.</p>
-<p>Limits: ${escapeHtml(limits)}. For files on disk and bigger documents, use the <a href="https://openskopos.org/docs/install/">skopos command line tool</a>.</p>
-<p>Privacy: the server keeps no documents. Its log has the time, a hashed IP address that changes every day, the client name, the tool, sizes and timings.</p>
+<h2>Limits and privacy</h2>
+<p class="muted">Limits: ${escapeHtml(limits)}. For files on disk and bigger documents, use the <a href="https://openskopos.org/docs/install/">skopos command line tool</a>.</p>
+<p class="muted">Privacy: the server keeps no documents. Its log has the time, a hashed IP address that changes every day, the client name, the tool, sizes and timings.</p>
 </body></html>`;
 }
 

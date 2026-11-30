@@ -14,15 +14,29 @@
 -- Table at the end of this file).
 
 local pages = {
+  ["spec/0.3/README.md"] = "/spec/0.3/",
   ["spec/0.2/README.md"] = "/spec/0.2/",
   ["spec/0.1/README.md"] = "/spec/0.1/",
   ["spec/CHANGELOG.md"] = "/spec/changelog/",
   ["RELEASES.md"] = "/changelog/",
   ["docs/README.md"] = "/docs/",
+  ["docs/guide/README.md"] = "/guide/",
+  ["docs/guide/01-why-openskopos.md"] = "/guide/why-openskopos/",
+  ["docs/guide/02-install-and-first-document.md"] = "/guide/install-and-first-document/",
+  ["docs/guide/03-editing-in-markdown.md"] = "/guide/editing-in-markdown/",
+  ["docs/guide/04-how-items-connect.md"] = "/guide/how-items-connect/",
+  ["docs/guide/05-tracking-history.md"] = "/guide/tracking-history/",
+  ["docs/guide/06-working-in-parallel.md"] = "/guide/working-in-parallel/",
+  ["docs/guide/07-keeping-an-area-clean.md"] = "/guide/keeping-an-area-clean/",
+  ["docs/guide/08-handing-off-to-agents.md"] = "/guide/handing-off-to-agents/",
+  ["docs/guide/09-running-in-ci.md"] = "/guide/running-in-ci/",
+  ["docs/guide/10-using-the-libraries.md"] = "/guide/using-the-libraries/",
   ["docs/install.md"] = "/docs/install/",
   ["docs/mcp.md"] = "/docs/mcp/",
   ["docs/editors.md"] = "/docs/editors/",
   ["docs/exporters.md"] = "/docs/exporters/",
+  ["docs/compaction.md"] = "/docs/compaction/",
+  ["docs/render.md"] = "/docs/render/",
   ["docs/skill.md"] = "/docs/skill/",
   ["skills/openskopos/SKILL.md"] = "/skills/openskopos/SKILL.md",
   ["crates/skopos/README.md"] = "/docs/cli/",
@@ -30,6 +44,7 @@ local pages = {
   ["npm/core/README.md"] = "/docs/javascript/",
   ["npm/cli/README.md"] = "/docs/npm-cli/",
   ["conformance/README.md"] = "/docs/conformance/",
+  ["schema/artifact/0.3.json"] = "/schema/artifact/0.3.json",
   ["schema/artifact/0.2.json"] = "/schema/artifact/0.2.json",
   ["schema/artifact/0.1.json"] = "/schema/artifact/0.1.json",
 }
@@ -70,12 +85,34 @@ function Link(link)
   return link
 end
 
--- In a table, code with no spaces, such as a field name or a rule name, must
--- not break across lines. The class "nowrap" in style.css does this.
+-- A diagram is an SVG file in docs/images, alone in a paragraph:
+-- ![description](images/name.svg). In the HTML page the SVG is inlined, so it
+-- uses the fonts and colours of the page, also in dark mode. In the Markdown
+-- copy it stays an image, with its address on the site.
+function Para(para)
+  local image = #para.content == 1 and para.content[1]
+  if not image or image.t ~= "Image" or not image.src:match("%.svg$")
+    or image.src:match("^%a[%w+.-]*:") or image.src:match("^/") then
+    return nil
+  end
+  local folder = source:match("^(.*)/") or ""
+  local file = normalize(folder .. "/" .. image.src)
+  if FORMAT:match("html") then
+    local f = assert(io.open(file))
+    local svg = f:read("a")
+    f:close()
+    return pandoc.RawBlock("html", '<figure class="diagram">' .. svg .. "</figure>")
+  end
+  image.src = "/" .. file
+  return para
+end
+
+-- In a table, code that is short or has no spaces, such as a field name or
+-- command flag, must not break across lines (class "nowrap" in style.css).
 function Table(tbl)
   return tbl:walk({
     Code = function(code)
-      if not code.text:find("%s") then
+      if not code.text:find("%s") or #code.text <= 24 then
         code.classes:insert("nowrap")
       end
       return code

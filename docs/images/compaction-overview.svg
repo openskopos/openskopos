@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skd" viewBox="0 0 440 671" width="440" height="671" role="img" aria-label="Before compaction: an area with two specs, a glossary and an intent. After: a new spec draft, a glossary draft and the unchanged intent.">
+<style>
+.skd{--skd-ink:var(--ink,#242433);--skd-muted:var(--muted,#52525B);--skd-dot:var(--dot,#E8512F);--skd-line:var(--line,#E7DCC9);--skd-card:var(--code-bg,#F7EEDD);--skd-bg:var(--bg,#FFF7EA)}
+@media (prefers-color-scheme:dark){.skd{--skd-ink:var(--ink,#FAFAFA);--skd-muted:var(--muted,#A1A1AA);--skd-dot:var(--dot,#FF6848);--skd-line:var(--line,#3F3F46);--skd-card:var(--code-bg,#27272A);--skd-bg:var(--bg,#18181B)}}
+.skd text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--skd-ink)}
+.skd .m{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.skd .t{font-size:14px;font-weight:600}
+.skd .s{fill:var(--skd-muted)}
+.skd .k{font-size:11px;font-weight:600;letter-spacing:.06em;fill:var(--skd-muted)}
+.skd .o{fill:var(--skd-dot)}
+.skd .card{fill:var(--skd-card);stroke:var(--skd-line)}
+.skd .new{fill:var(--skd-card);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .ghost{fill:none;stroke:var(--skd-line);stroke-dasharray:4 4}
+.skd .rule{stroke:var(--skd-line)}
+.skd .ln{stroke:var(--skd-muted);fill:none;stroke-width:1.25}
+.skd .lo{stroke:var(--skd-dot);fill:none;stroke-width:1.5}
+.skd .ah{fill:var(--skd-muted)}
+.skd .aho{fill:var(--skd-dot)}
+.skd .pill{fill:var(--skd-bg);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .chip{fill:var(--skd-bg);stroke:var(--skd-line)}
+</style>
+<text x="0" y="12" class="k">BEFORE: ONE AREA</text>
+<rect x="0" y="24" width="206" height="166" rx="6" class="card"/>
+<text x="14" y="49" class="t">spec</text>
+<text x="192" y="49" text-anchor="end" class="m s">pa_4Hs8… v3</text>
+<line x1="0" y1="62" x2="206" y2="62" class="rule"/>
+<text x="14" y="81" class="m ">D1</text>
+<text x="50" y="81">accepted</text>
+<text x="14" y="105" class="m s">D2</text>
+<text x="50" y="105" class="s">superseded, left out</text>
+<text x="14" y="129" class="m s">D3</text>
+<text x="50" y="129" class="s">rejected, left out</text>
+<text x="14" y="153" class="m s">Q1</text>
+<text x="50" y="153" class="s">answered, left out</text>
+<text x="14" y="177" class="m ">T1</text>
+<text x="50" y="177">Seat, to glossary</text>
+<rect x="234" y="24" width="206" height="142" rx="6" class="card"/>
+<text x="248" y="49" class="t">spec</text>
+<text x="426" y="49" text-anchor="end" class="m s">pa_7Wn3… v1</text>
+<line x1="234" y1="62" x2="440" y2="62" class="rule"/>
+<text x="248" y="81" class="m o">D1</text>
+<text x="284" y="81" class="o">supersedes D2</text>
+<text x="248" y="105" class="m ">FR1</text>
+<text x="284" y="105">accepted</text>
+<text x="248" y="129" class="m ">T1</text>
+<text x="284" y="129">Seat, duplicate</text>
+<text x="248" y="153" class="m ">T2</text>
+<text x="284" y="153">Plan, new definition</text>
+<path d="M234 77 L206 101" class="lo"/>
+<polygon points="206,101 215.0,99.2 209.1,92.4" class="aho"/>
+<rect x="0" y="202" width="206" height="70" rx="6" class="card"/>
+<text x="14" y="227" class="t">glossary</text>
+<text x="192" y="227" text-anchor="end" class="m s">pa_9Lp4… v2</text>
+<line x1="0" y1="240" x2="206" y2="240" class="rule"/>
+<text x="14" y="259" class="m ">T4</text>
+<text x="50" y="259">Plan</text>
+<rect x="234" y="202" width="206" height="70" rx="6" class="card"/>
+<text x="248" y="227" class="t">intent</text>
+<text x="426" y="227" text-anchor="end" class="m s">pa_2Xc5… v4</text>
+<line x1="234" y1="240" x2="440" y2="240" class="rule"/>
+<text x="248" y="259" class="m ">G1</text>
+<text x="284" y="259">accepted</text>
+<path d="M220.0 286 L220.0 338" class="lo"/>
+<polygon points="220.0,338 224.5,330.0 215.5,330.0" class="aho"/>
+<rect x="145.0" y="298" width="150" height="26" rx="13" class="pill"/>
+<text x="220.0" y="315" text-anchor="middle" class="m">skopos compact</text>
+<text x="0" y="358" class="k">AFTER: DRAFTS TO REVIEW</text>
+<rect x="0" y="370" width="440" height="118" rx="6" class="new"/>
+<text x="14" y="395" class="t">spec draft</text>
+<text x="426" y="395" text-anchor="end" class="m s">new artifact pa_5Cb8… v1</text>
+<line x1="0" y1="408" x2="440" y2="408" class="rule"/>
+<text x="14" y="427" class="m ">D1</text>
+<text x="50" y="427">accepted</text>
+<text x="426" y="427" text-anchor="end" class="m s">from pa_4Hs8 #D1</text>
+<text x="14" y="451" class="m ">D2</text>
+<text x="50" y="451">accepted</text>
+<text x="426" y="451" text-anchor="end" class="m s">from pa_7Wn3 #D1</text>
+<text x="14" y="475" class="m ">FR1</text>
+<text x="50" y="475">accepted</text>
+<text x="426" y="475" text-anchor="end" class="m s">from pa_7Wn3 #FR1</text>
+<rect x="0" y="500" width="440" height="118" rx="6" class="new"/>
+<text x="14" y="525" class="t">glossary draft</text>
+<text x="426" y="525" text-anchor="end" class="m s">next version pa_9Lp4… v3</text>
+<line x1="0" y1="538" x2="440" y2="538" class="rule"/>
+<text x="14" y="557" class="m ">T4</text>
+<text x="50" y="557">Plan, proposed</text>
+<text x="426" y="557" text-anchor="end" class="m s">existing</text>
+<text x="14" y="581" class="m ">T5</text>
+<text x="50" y="581">Seat, accepted</text>
+<text x="426" y="581" text-anchor="end" class="m s">merged from both T1</text>
+<text x="14" y="605" class="m ">T6</text>
+<text x="50" y="605">Plan, proposed</text>
+<text x="426" y="605" text-anchor="end" class="m s">contradicts T4</text>
+<rect x="0" y="630" width="440" height="40" rx="6" class="ghost"/>
+<text x="14" y="655" class="t">intent</text>
+<text x="426" y="655" text-anchor="end" class="s">unchanged, no draft</text>
+</svg>

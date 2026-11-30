@@ -40,6 +40,7 @@ body {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 17px;
   line-height: 1.6;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 a { color: var(--ink); text-decoration-color: var(--dot); text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -49,7 +50,8 @@ a:hover { text-decoration-thickness: 2px; }
 
 /* Header and footer of the inner pages */
 .top {
-  max-width: 760px; margin: 0 auto; padding: 20px 16px;
+  box-sizing: border-box;
+  max-width: 700px; margin: 0 auto; padding: 20px 16px;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -61,27 +63,31 @@ a:hover { text-decoration-thickness: 2px; }
 .top nav a { text-decoration: none; }
 .top nav a:hover, .top nav a[aria-current] { text-decoration: underline; text-decoration-color: var(--dot); }
 footer {
-  max-width: 760px; margin: 0 auto; padding: 24px 16px 48px;
+  box-sizing: border-box;
+  max-width: 700px; margin: 0 auto; padding: 24px 16px 48px;
   border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; text-align: center;
 }
 footer p { margin: 6px 0; }
 footer .credit { margin-top: 16px; }
 
 /* Content */
-main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
-h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; margin: 1.8em 0 0.5em; }
-h1 { font-size: 34px; margin-top: 0.6em; letter-spacing: -0.01em; }
-h2 { font-size: 24px; padding-top: 0.4em; border-top: 1px solid var(--line); }
-h3 { font-size: 19px; }
-h4 { font-size: 17px; }
+main { box-sizing: border-box; max-width: 700px; margin: 0 auto; padding: 28px 16px 56px; }
+h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; margin: 1.9em 0 0.5em; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0.2em 0 0.55em; letter-spacing: -0.02em; }
+h2 { font-size: 21px; line-height: 1.28; letter-spacing: -0.015em; padding-top: 0.7em; border-top: 1px solid var(--line); }
+h3 { font-size: 17.5px; letter-spacing: -0.01em; }
+h4 { font-size: 16px; }
+ul, ol { padding-left: 22px; }
+li { margin: 0.35em 0; }
 code, pre {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88em;
+  font-size: 0.84em;
 }
 code { background: var(--code-bg); padding: 0.1em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
-pre { background: var(--code-bg); padding: 12px 14px; border-radius: 4px; overflow-x: auto; line-height: 1.45; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 4px; overflow-x: auto; line-height: 1.48; }
 pre code { background: none; padding: 0; overflow-wrap: normal; }
-table { border-collapse: collapse; display: block; overflow-x: auto; margin: 1em 0; font-size: 15px; }
+pre.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+table { border-collapse: collapse; display: block; overflow-x: auto; margin: 1.1em 0; font-size: 14.5px; line-height: 1.45; }
 th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 /* In a table, code breaks only at spaces. Code with no spaces, such as a field
    name, never breaks (site/pandoc/links.lua marks it). A wide table scrolls. */
@@ -90,38 +96,169 @@ code.nowrap { white-space: nowrap; }
 th { background: var(--code-bg); }
 blockquote { margin: 1em 0; padding: 0 16px; border-left: 3px solid var(--dot); color: var(--muted); }
 img { max-width: 100%; }
+/* A diagram (docs/images/*.svg, inlined by site/pandoc/links.lua). It keeps
+   its size and gets smaller on a narrow screen. */
+.diagram { margin: 1.6em 0; }
+.diagram svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; overflow: visible; }
 
 /* Table of contents */
-.toc { margin: 16px 0 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; font-size: 15px; }
+.toc { margin: 4px 0 22px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; font-size: 14.5px; line-height: 1.45; }
 .toc summary { cursor: pointer; font-weight: 500; }
-.toc ul { padding-left: 20px; margin: 6px 0; }
+.toc ul { padding-left: 20px; margin: 8px 0 2px; }
+.toc li { margin: 0.2em 0; }
 
 /* Landing page */
-main.home { max-width: 640px; padding-top: 72px; }
-h1.logo { margin: 0; font-weight: 400; }
-footer.home { max-width: 640px; }
-.logo { display: flex; align-items: center; gap: 12px; font-size: 34px; letter-spacing: -0.01em; line-height: 1; }
+main.home { max-width: 660px; padding-top: 56px; }
+h1.logo { margin: 0; font-weight: 400; font-size: 34px; letter-spacing: -0.02em; }
+footer.home { max-width: 660px; }
+.logo { display: flex; align-items: center; gap: 12px; font-size: 34px; letter-spacing: -0.02em; line-height: 1; }
 .logo img { width: 44px; height: 44px; }
-.lead { font-size: 18px; margin: 28px 0 0; }
-.links { list-style: none; padding: 0; margin: 28px 0 0; display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 17px; }
-.home h2 { font-size: 19px; border-top: 0; padding-top: 0; margin-top: 40px; }
-.muted { color: var(--muted); font-size: 16px; }
+.lead { font-size: 18px; line-height: 1.55; margin: 22px 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0 0; }
+.btn {
+  display: inline-block; padding: 8px 16px; border-radius: 6px;
+  font-size: 15.5px; font-weight: 500; text-decoration: none;
+  border: 1px solid var(--line); background: var(--code-bg); color: var(--ink);
+}
+.btn:hover { border-color: var(--dot); text-decoration: none; }
+.btn-primary { background: var(--dot); border-color: var(--dot); color: #FFF; }
+.btn-primary:hover { filter: brightness(0.94); border-color: var(--dot); }
+.links { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 15.5px; }
+.links li { margin: 0; }
+.home h2 { font-size: 19px; border-top: 0; padding-top: 0; margin-top: 34px; }
+.muted { color: var(--muted); font-size: 15.5px; }
 
 /* The Copy button of a code block (site/copy.js). A long block scrolls. */
 .copyable { position: relative; }
 .copyable pre { max-height: 32em; padding-right: 72px; }
-/* The text of the agent skill wraps, so its long lines need no scrolling. */
-.copyable pre.markdown { white-space: pre-wrap; }
+/* The text of the agent skill and install commands wrap cleanly. */
+.copyable pre.markdown,
+.copyable pre.bash,
+.copyable pre.powershell { white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy {
   position: absolute; top: 8px; right: 8px;
   font: inherit; font-size: 13px; color: var(--muted); background: var(--bg);
   border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer;
 }
-.copy:hover { color: var(--ink); }
+.copy:hover { color: var(--ink); border-color: var(--dot); }
 
 /* The version picker of the install page (site/install.js) */
-.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 20px 0 0; font-size: 15px; }
+.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 16px 0 0; font-size: 15px; }
 .picker select {
   font: inherit; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; margin-left: 6px;
+}
+
+/* Guide book layout (/guide/) */
+body.is-book .top,
+body.is-book footer,
+.book {
+  box-sizing: border-box;
+  max-width: 960px;
+}
+.book {
+  margin: 0 auto;
+  padding: 28px 16px 56px;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+.book-main {
+  max-width: 648px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.book-main h1 { margin-top: 0; }
+.book-sidebar {
+  position: sticky;
+  top: 24px;
+  font-size: 14px;
+  line-height: 1.45;
+  border-right: 1px solid var(--line);
+  padding-right: 20px;
+}
+.book-mobile { display: none; }
+.book-title {
+  display: block;
+  font-weight: 600;
+  font-size: 14.5px;
+  letter-spacing: -0.01em;
+  margin-bottom: 10px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.book-title:hover { text-decoration: underline; text-decoration-color: var(--dot); }
+.book-nav ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.book-nav li { margin: 2px 0; }
+.book-nav li a {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 4px;
+  text-decoration: none;
+  color: var(--muted);
+}
+.book-nav li a:hover {
+  color: var(--ink);
+  background: var(--code-bg);
+}
+.book-nav li a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--code-bg);
+}
+.book-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.book-pager a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-width: 48%;
+}
+.book-pager a:hover { border-color: var(--dot); background: var(--code-bg); }
+.book-pager .pager-next { margin-left: auto; text-align: right; }
+.book-pager .pager-dir { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.book-pager .pager-label { font-weight: 500; color: var(--ink); }
+
+@media (max-width: 860px) {
+  .book {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding-top: 18px;
+  }
+  .book-sidebar {
+    position: static;
+    border-right: 0;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 14px;
+  }
+  .book-desktop { display: none; }
+  .book-mobile { display: block; }
+  .book-mobile summary {
+    display: list-item;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14.5px;
+  }
+  .book-title { margin-top: 10px; }
+  .book-pager { flex-direction: column; }
+  .book-pager a { max-width: 100%; }
+  .book-pager .pager-next { margin-left: 0; text-align: left; }
 }

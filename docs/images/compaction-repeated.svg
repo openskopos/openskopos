@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skd" viewBox="0 0 440 428" width="440" height="428" role="img" aria-label="A compacts into C. Later D supersedes C&#x27;s D1. C and D compact into E. Tracing A&#x27;s D1 shows it superseded, now E&#x27;s D3.">
+<style>
+.skd{--skd-ink:var(--ink,#242433);--skd-muted:var(--muted,#52525B);--skd-dot:var(--dot,#E8512F);--skd-line:var(--line,#E7DCC9);--skd-card:var(--code-bg,#F7EEDD);--skd-bg:var(--bg,#FFF7EA)}
+@media (prefers-color-scheme:dark){.skd{--skd-ink:var(--ink,#FAFAFA);--skd-muted:var(--muted,#A1A1AA);--skd-dot:var(--dot,#FF6848);--skd-line:var(--line,#3F3F46);--skd-card:var(--code-bg,#27272A);--skd-bg:var(--bg,#18181B)}}
+.skd text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--skd-ink)}
+.skd .m{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.skd .t{font-size:14px;font-weight:600}
+.skd .s{fill:var(--skd-muted)}
+.skd .k{font-size:11px;font-weight:600;letter-spacing:.06em;fill:var(--skd-muted)}
+.skd .o{fill:var(--skd-dot)}
+.skd .card{fill:var(--skd-card);stroke:var(--skd-line)}
+.skd .new{fill:var(--skd-card);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .ghost{fill:none;stroke:var(--skd-line);stroke-dasharray:4 4}
+.skd .rule{stroke:var(--skd-line)}
+.skd .ln{stroke:var(--skd-muted);fill:none;stroke-width:1.25}
+.skd .lo{stroke:var(--skd-dot);fill:none;stroke-width:1.5}
+.skd .ah{fill:var(--skd-muted)}
+.skd .aho{fill:var(--skd-dot)}
+.skd .pill{fill:var(--skd-bg);stroke:var(--skd-dot);stroke-width:1.5}
+.skd .chip{fill:var(--skd-bg);stroke:var(--skd-line)}
+</style>
+<text x="0" y="12" class="k">COMPACTION 1</text>
+<rect x="0" y="24" width="206" height="94" rx="6" class="card"/>
+<text x="14" y="49" class="t">A</text>
+<line x1="0" y1="62" x2="206" y2="62" class="rule"/>
+<text x="14" y="81" class="m ">D1</text>
+<text x="50" y="81">Count nightly</text>
+<text x="14" y="105" class="m ">D2</text>
+<text x="50" y="105">accepted</text>
+<rect x="234" y="24" width="206" height="94" rx="6" class="card"/>
+<text x="248" y="49" class="t">C</text>
+<line x1="234" y1="62" x2="440" y2="62" class="rule"/>
+<text x="248" y="81" class="m s">D1</text>
+<text x="284" y="81" class="s">superseded</text>
+<text x="248" y="105" class="m ">D2</text>
+<text x="284" y="105">accepted</text>
+<path d="M206 77 L234 77" class="ln"/>
+<polygon points="234,77 226.0,72.5 226.0,81.5" class="ah"/>
+<path d="M206 101 L234 101" class="ln"/>
+<polygon points="234,101 226.0,96.5 226.0,105.5" class="ah"/>
+<text x="0" y="144" class="k">LATER DECISION</text>
+<rect x="0" y="156" width="206" height="70" rx="6" class="card"/>
+<text x="14" y="181" class="t">D</text>
+<line x1="0" y1="194" x2="206" y2="194" class="rule"/>
+<text x="14" y="213" class="m o">D1</text>
+<text x="50" y="213" class="o">Count at change</text>
+<path d="M206 209 L274 209 L274 119" class="lo"/>
+<polygon points="274,119 269.5,127.0 278.5,127.0" class="aho"/>
+<text x="282" y="167.5" class="o">supersedes C#D1</text>
+<text x="0" y="252" class="k">COMPACTION 2</text>
+<rect x="234" y="264" width="206" height="94" rx="6" class="new"/>
+<text x="248" y="289" class="t">E</text>
+<line x1="234" y1="302" x2="440" y2="302" class="rule"/>
+<text x="248" y="321" class="m ">D1</text>
+<text x="284" y="321">from C #D2</text>
+<text x="248" y="345" class="m ">D3</text>
+<text x="284" y="345">from D #D1</text>
+<path d="M410 118 L410 262" class="ln"/>
+<polygon points="410,262 414.5,254.0 405.5,254.0" class="ah"/>
+<path d="M103.0 226 L103.0 341 L232 341" class="ln"/>
+<polygon points="232,341 224.0,336.5 224.0,345.5" class="ah"/>
+<text x="0" y="376" class="m">skopos trace A#D1</text>
+<text x="0" y="398" class="s">superseded by D@1#D1, now E@1#D3</text>
+<text x="0" y="420" class="s">A#D2 and C#D2 show carried; E#D1 is in force.</text>
+</svg>

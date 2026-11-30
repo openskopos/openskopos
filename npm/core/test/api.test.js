@@ -8,8 +8,11 @@ import init, {
   assignIds,
   applyFix,
   check,
+  compact,
+  compactText,
   diff,
   diffText,
+  encodeArchive,
   exportName,
   exportTo,
   fixAll,
@@ -29,6 +32,10 @@ import init, {
   sameContent,
   schema,
   schemaUrl,
+  search,
+  searchArchive,
+  searchArchiveText,
+  searchText,
   stylesheet,
   toJson,
   toYaml,
@@ -55,7 +62,7 @@ test("the version is the version of the package", () => {
 test("the schema is the published schema", () => {
   const s = JSON.parse(schema());
   assert.equal(s.$id, schemaUrl());
-  assert.equal(schemaUrl(), "https://openskopos.org/schema/artifact/0.2.json");
+  assert.equal(schemaUrl(), "https://openskopos.org/schema/artifact/0.3.json");
 });
 
 test("parse throws a SkoposError with one problem", () => {
@@ -269,10 +276,14 @@ function memoryHost(files, platform) {
           errno: -2,
         });
       }
-      return new TextEncoder().encode(files[path]);
+      const v = files[path];
+      return v instanceof Uint8Array ? v : new TextEncoder().encode(v);
     },
     writeFile: (path, text) => {
       files[path] = text;
+    },
+    writeBytes: (path, bytes) => {
+      files[path] = new Uint8Array(bytes);
     },
     exists: (path) => path in files,
     isDir: () => false,
@@ -310,4 +321,42 @@ test("runCli gives Rust messages for Node errors on Linux and macOS only", () =>
   const windows = memoryHost({}, "win32");
   runCli(["check", "a.json"], windows.host);
   assert.match(windows.out.stdout, /cannot read the file: ENOENT: no such file/);
+});
+
+test("compact, encodeArchive, search, and CLI compact + search round trip", () => {
+  const dir = "history/02-hand-over/";
+  const a = json(`${dir}first-team.json`);
+  const b = json(`${dir}second-team.json`);
+  const c = compact([a, b], { now: "2026-11-30T09:00:00Z" });
+  assert.equal(c.drafts.length, 1);
+  assert.match(compactText([a, b]), /left out:/);
+
+  const archive = encodeArchive([a, b]);
+  assert.ok(archive instanceof Uint8Array && archive.length > 0);
+  const archHits = searchArchive(archive, "nightly");
+  assert.ok(archHits.hits.length > 0);
+  assert.match(searchArchiveText(archive, "nightly"), /\[archive\]/);
+
+  const combined = search([c.drafts[0].doc], [archive], "count");
+  assert.ok(combined.hits.some((h) => h.source === "current"));
+  assert.ok(combined.hits.some((h) => h.source === "archive"));
+  assert.match(searchText([c.drafts[0].doc], [archive], "count"), /\[current\]/);
+
+  const files = {
+    "a.json": JSON.stringify(a),
+    "b.json": JSON.stringify(b),
+  };
+  const { host, out } = memoryHost(files);
+  assert.equal(runCli(["compact", "a.json", "b.json", "--out", "out"], host), 0, out.stderr);
+  assert.ok(files["out/spec.skopos.json"]);
+  assert.ok(files["out/archive.skopos.jsonl.zst"] instanceof Uint8Array);
+
+  const s = memoryHost(files);
+  assert.equal(
+    runCli(["search", "count", "out/spec.skopos.json", "out/archive.skopos.jsonl.zst"], s.host),
+    0,
+    s.out.stderr,
+  );
+  assert.match(s.out.stdout, /\[current\]/);
+  assert.match(s.out.stdout, /\[archive\]/);
 });

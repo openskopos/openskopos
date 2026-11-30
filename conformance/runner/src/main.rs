@@ -22,7 +22,7 @@ use std::process::ExitCode;
 use jsonschema::Validator;
 use serde_json::Value;
 
-const SCHEMA_ID: &str = "https://openskopos.org/schema/artifact/0.2.json";
+const SCHEMA_ID: &str = "https://openskopos.org/schema/artifact/0.3.json";
 const SEMANTIC_RULES: [&str; 4] = [
     "unique-item-ids",
     "counters-cover-items",
@@ -57,7 +57,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(run) => {
-            println!("{} checks passed, {} failed.", run.passed, run.failures.len());
+            println!(
+                "{} checks passed, {} failed.",
+                run.passed,
+                run.failures.len()
+            );
             ExitCode::FAILURE
         }
         Err(e) => {
@@ -68,12 +72,15 @@ fn main() -> ExitCode {
 }
 
 fn run(root: &Path) -> Result<Run, String> {
-    let schema = read_json(&root.join("schema/artifact/0.2.json"))?;
-    let mut run = Run { failures: vec![], passed: 0 };
+    let schema = read_json(&root.join("schema/artifact/0.3.json"))?;
+    let mut run = Run {
+        failures: vec![],
+        passed: 0,
+    };
 
     run.check(
         jsonschema::meta::is_valid(&schema),
-        "schema/artifact/0.2.json is a valid JSON Schema".into(),
+        "schema/artifact/0.3.json is a valid JSON Schema".into(),
     );
     run.check(
         schema["$id"] == SCHEMA_ID,
@@ -113,7 +120,9 @@ fn check_merge(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String> {
         let expected = read_doc(&d.join("expected.json"))?;
         let parents = expected["parents"].as_array().cloned().unwrap_or_default();
         let has = |rel: &str, doc: &Value| {
-            parents.iter().any(|p| p["rel"] == rel && p["artifact"] == doc["id"] && p["version"] == doc["version"])
+            parents.iter().any(|p| {
+                p["rel"] == rel && p["artifact"] == doc["id"] && p["version"] == doc["version"]
+            })
         };
         run.check(
             expected["id"] == main["id"]
@@ -223,11 +232,17 @@ fn check_markdown(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String
         listed.insert(name.to_string());
         let d = dir.join("round-trip").join(name);
         let doc = read_doc(&d.join("document.json"))?;
-        run.check(valid(&doc), format!("markdown/round-trip/{name}/document.json is valid"));
+        run.check(
+            valid(&doc),
+            format!("markdown/round-trip/{name}/document.json is valid"),
+        );
         if d.join("inputs").is_dir() {
             for f in sorted_files(&d.join("inputs"))? {
                 let input = read_doc(&d.join("inputs").join(&f))?;
-                run.check(valid(&input), format!("markdown/round-trip/{name}/inputs/{f} is valid"));
+                run.check(
+                    valid(&input),
+                    format!("markdown/round-trip/{name}/inputs/{f} is valid"),
+                );
             }
         }
         let fm = front_matter(&d.join("document.md"))?;
@@ -246,9 +261,15 @@ fn check_markdown(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String
         str_field(case, "description")?;
         listed.insert(name.to_string());
         let d = dir.join("generous").join(name);
-        run.check(d.join(file).is_file(), format!("markdown/generous/{name}/{file} exists"));
+        run.check(
+            d.join(file).is_file(),
+            format!("markdown/generous/{name}/{file} exists"),
+        );
         let expected = read_doc(&d.join("expected.json"))?;
-        run.check(valid(&expected), format!("markdown/generous/{name}/expected.json is valid"));
+        run.check(
+            valid(&expected),
+            format!("markdown/generous/{name}/expected.json is valid"),
+        );
     }
     check_listed_dirs(run, &dir.join("generous"), &listed, "markdown/generous")?;
 
@@ -261,8 +282,14 @@ fn check_markdown(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String
         let d = dir.join("next-version").join(name);
         let stored = read_doc(&d.join("stored.json"))?;
         let expected = read_doc(&d.join("expected.json"))?;
-        run.check(valid(&stored), format!("markdown/next-version/{name}/stored.json is valid"));
-        run.check(valid(&expected), format!("markdown/next-version/{name}/expected.json is valid"));
+        run.check(
+            valid(&stored),
+            format!("markdown/next-version/{name}/stored.json is valid"),
+        );
+        run.check(
+            valid(&expected),
+            format!("markdown/next-version/{name}/expected.json is valid"),
+        );
         let fm = front_matter(&d.join("edited.md"))?;
         run.check(
             same_version(&fm, &stored),
@@ -281,7 +308,12 @@ fn check_markdown(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String
             format!("markdown/next-version/{name}/expected.json is version {n}, or draft {} after a final version", n + 1),
         );
     }
-    check_listed_dirs(run, &dir.join("next-version"), &listed, "markdown/next-version")?;
+    check_listed_dirs(
+        run,
+        &dir.join("next-version"),
+        &listed,
+        "markdown/next-version",
+    )?;
 
     // invalid: files that a reader must reject.
     let mut listed = BTreeSet::new();
@@ -291,7 +323,10 @@ fn check_markdown(run: &mut Run, v: &Validator, dir: &Path) -> Result<(), String
         str_field(case, "reason")?;
         listed.insert(name.to_string());
         let path = dir.join("invalid").join(name).join(file);
-        run.check(path.is_file(), format!("markdown/invalid/{name}/{file} exists"));
+        run.check(
+            path.is_file(),
+            format!("markdown/invalid/{name}/{file} exists"),
+        );
     }
     check_listed_dirs(run, &dir.join("invalid"), &listed, "markdown/invalid")
 }
@@ -305,7 +340,9 @@ fn semantic_errors(doc: &Value) -> Vec<String> {
     let mut highest: BTreeMap<String, u64> = BTreeMap::new();
     let mut duplicate = false;
     for item in &items {
-        let Some(id) = item["id"].as_str() else { continue };
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
         if !seen.insert(id.to_string()) {
             duplicate = true;
         }
@@ -390,7 +427,9 @@ fn index_cases(dir: &Path, key: &str) -> Result<Vec<Value>, String> {
 }
 
 fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
-    v[key].as_array().ok_or_else(|| format!("index has no {key:?} list"))
+    v[key]
+        .as_array()
+        .ok_or_else(|| format!("index has no {key:?} list"))
 }
 
 fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -411,7 +450,12 @@ fn sorted_files(dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-fn check_listed(run: &mut Run, dir: &Path, listed: &BTreeSet<String>, label: &str) -> Result<(), String> {
+fn check_listed(
+    run: &mut Run,
+    dir: &Path,
+    listed: &BTreeSet<String>,
+    label: &str,
+) -> Result<(), String> {
     let on_disk: BTreeSet<String> = sorted_files(dir)?
         .into_iter()
         .filter(|f| f != "index.json")
@@ -422,7 +466,12 @@ fn check_listed(run: &mut Run, dir: &Path, listed: &BTreeSet<String>, label: &st
     Ok(())
 }
 
-fn check_listed_dirs(run: &mut Run, dir: &Path, listed: &BTreeSet<String>, label: &str) -> Result<(), String> {
+fn check_listed_dirs(
+    run: &mut Run,
+    dir: &Path,
+    listed: &BTreeSet<String>,
+    label: &str,
+) -> Result<(), String> {
     let mut on_disk = BTreeSet::new();
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;

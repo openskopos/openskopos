@@ -69,6 +69,12 @@ terminal cannot show Unicode, print `skopos` and no mark.
    skopos check: 3 files ok
 ```
 
+## UI and CSS conventions
+
+- Do not use thick accent left borders (`border-left: 3px solid ...`) on
+  rounded cards, pills, callouts, or active nav items. Use background tint,
+  font weight, or a subtle full border instead.
+
 ## Files
 
 | File | Use |

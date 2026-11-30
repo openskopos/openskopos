@@ -25,8 +25,8 @@ skopos render v3.skopos.yaml --previous v2.skopos.yaml --html -o v3.html
    session and the sources. `x-` keys are for tools, so the view leaves them
    out.
 
-A view shows any file, also one that is not valid. Use `skopos check` to find
-problems.
+The renderers can also show a document that fails validation. Run `skopos check`
+separately to find schema and rule problems.
 
 ## Terminal
 

@@ -23,6 +23,10 @@ impl Host for StdHost {
         fs::write(path, text)
     }
 
+    fn write_bytes(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        fs::write(path, bytes)
+    }
+
     fn exists(&mut self, path: &Path) -> bool {
         path.exists()
     }

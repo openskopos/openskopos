@@ -29,18 +29,20 @@ The package needs Node 20 or later.
 
 | Command | What it does |
 |---|---|
-| `skopos check FILE...` | Compares documents with the schema and the rules of the specification. |
-| `skopos fmt FILE...` | Writes documents again with the canonical layout. |
+| `skopos check PATH... [--all] [--fmt] [--ids] [--conflicts] [--fix]` | Checks documents or folders against the schema, section 9 rules, formatting, IDs, and open conflicts. |
+| `skopos fmt PATH...` | Writes documents again with the canonical layout. |
 | `skopos convert FILE --to json\|yaml\|md` | Changes a document from JSON, YAML or Markdown to one of the other formats. |
 | `skopos import FILE.md --stored FILE` | Reads an edited Markdown file, and writes the version that you must store. |
-| `skopos ids FILE...` | Adds an ID to each item that has no ID. |
+| `skopos ids PATH...` | Adds missing document, participant, and item IDs and updates `id_counters`. |
 | `skopos export FILE --to openspec\|kiro\|speckit` | Writes the files of a spec-driven development tool. |
 | `skopos diff OLD NEW` | Shows the items that are different in two versions. |
 | `skopos history FILE...` | Shows what each version decided, then the items in force now. |
 | `skopos trace REF FILE...` | Shows the life of one item across versions and artifacts. |
 | `skopos merge MAIN OTHER [--base FILE]` | Merges two documents into the next version of main. |
-| `skopos conflicts FILE` | Lists the open conflicts of a merged document. |
+| `skopos conflicts PATH...` | Lists the open conflicts across one or more documents or folders. |
 | `skopos resolve FILE ID` | Accepts an item of a conflict and rejects the other. |
+| `skopos compact FILE... [--out DIR] [--archive FILE]` | Folds the versions and parallel documents of one area into clean current drafts and a `.skopos.jsonl.zst` archive. |
+| `skopos search QUERY FILE...` | Searches current documents and `.skopos.jsonl.zst` archives together. |
 | `skopos render FILE [--html]` | Shows a document for people, as text or as an HTML page. |
 
 For the flags, run `skopos --help` or `skopos <command> --help`. The
