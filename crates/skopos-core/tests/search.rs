@@ -447,7 +447,9 @@ fn random_history(rng: &mut Rng) -> Vec<serde_json::Value> {
                         "Q" => "open_question", "A" => "assumption", _ => "critique",
                     },
                     "status": (["accepted", "accepted", "proposed", "rejected"][rng.below(4) as usize]),
-                    "text": format!("w{a}x{id} tok"),
+                    // The word of the item is missing from some versions, so
+                    // search skips those archive lines at first.
+                    "text": if rng.chance(60) { format!("w{a}x{id} tok") } else { format!("v{v} tok") },
                 });
                 if id == "Q1" && rng.chance(50) {
                     item["answer"] = json!("Yes.");
@@ -583,8 +585,20 @@ fn search_and_history_agree_on_random_histories() {
                 for hit in &r.hits {
                     let item = h.item(&format!("{}#{}", hit.artifact, hit.item)).unwrap();
                     assert_eq!(
-                        (hit.state, &hit.superseded_by, hit.status.as_str()),
-                        (item.state, &item.superseded_by, item.status.as_str()),
+                        (
+                            hit.state,
+                            &hit.superseded_by,
+                            hit.status.as_str(),
+                            hit.reference.as_str(),
+                            hit.text.as_str(),
+                        ),
+                        (
+                            item.state,
+                            &item.superseded_by,
+                            item.status.as_str(),
+                            item.reference.as_str(),
+                            item.text.as_str(),
+                        ),
                         "round {round}, engine {engine}, query {q:?}: {}#{}\nlines:\n{lines}\ncurrent: {current:?}",
                         hit.artifact,
                         hit.item
@@ -649,4 +663,109 @@ fn superseders_follow_the_chain_order_of_input_parents() {
     for result in both("nightly", &[], &lines) {
         assert_eq!(result.hits[0].superseded_by, want);
     }
+}
+
+/// Checks every hit of both engines against `history` and returns the
+/// references of the hits of the two-pass engine.
+fn hits_as_history(
+    query: &str,
+    current: &[serde_json::Value],
+    lines: &str,
+    one_pass: bool,
+) -> Vec<String> {
+    let mut all = current.to_vec();
+    all.extend(
+        lines
+            .lines()
+            .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap()),
+    );
+    let h = skopos_core::history::history(&all);
+    let results = both(query, current, lines);
+    let engines = if one_pass {
+        &results[..]
+    } else {
+        &results[1..]
+    };
+    for r in engines {
+        for hit in &r.hits {
+            let item = h.item(&format!("{}#{}", hit.artifact, hit.item)).unwrap();
+            assert_eq!(
+                (
+                    hit.state,
+                    &hit.superseded_by,
+                    &hit.status,
+                    &hit.reference,
+                    &hit.text
+                ),
+                (
+                    item.state,
+                    &item.superseded_by,
+                    &item.status,
+                    &item.reference,
+                    &item.text
+                ),
+            );
+        }
+    }
+    results[1]
+        .hits
+        .iter()
+        .map(|h| h.reference.clone())
+        .collect()
+}
+
+#[test]
+fn hits_follow_history_with_unusual_archives() {
+    let d1 = |status: &str, text: &str| {
+        format!(r#"{{"id":"D1","type":"decision","status":"{status}","text":"{text}"}}"#)
+    };
+    // Newer versions before the one that matches: the hit comes from the
+    // last version that has the item, even if a newer version left it out.
+    let lines = [
+        doc("pa_1", 2, &d1("rejected", "Count nightly.")),
+        r#"{"id":"pa_1","version":3,"parents":[{"rel":"replaces","artifact":"pa_1","version":2}],"items":[{"id":"D2","type":"decision","status":"accepted","text":"Other."}]}"#.into(),
+        doc("pa_1", 1, &d1("accepted", "Count seats.")),
+    ]
+    .join("\n");
+    assert_eq!(hits_as_history("seats", &[], &lines, true), ["pa_1@2#D1"]);
+
+    // The item is only in the archived copy of a version that is also
+    // current, and history uses the current one.
+    let current =
+        [serde_json::from_str(&doc("pa_1", 1, &d1("accepted", "Count nightly."))).unwrap()];
+    let lines = doc(
+        "pa_1",
+        1,
+        &d1("accepted", "Count seats.").replace("D1", "D9"),
+    );
+    assert!(hits_as_history("seats", &current, &lines, true).is_empty());
+
+    // Refs written as arrays are not refs, in either engine.
+    let lines = [
+        doc("pa_1", 1, &d1("accepted", "Count seats.")),
+        doc(
+            "pa_2",
+            1,
+            &d1("accepted", "Count at once.")
+                .replace('}', r#","refs":[["supersedes","pa_1","D1"]]}"#),
+        ),
+    ]
+    .join("\n");
+    assert_eq!(hits_as_history("seats", &[], &lines, true), ["pa_1@1#D1"]);
+
+    // More skipped lines than search keeps: the second pass reads the rest.
+    let filler = "x".repeat(1 << 20);
+    let mut lines: Vec<String> = (0..9)
+        .map(|i| doc(&format!("pa_f{i}"), 1, &d1("accepted", &filler)))
+        .collect();
+    lines.push(doc(
+        "pa_1",
+        2,
+        &d1("rejected", &format!("Count nightly. {filler}")),
+    ));
+    lines.push(doc("pa_1", 1, &d1("accepted", "Count seats.")));
+    assert_eq!(
+        hits_as_history("seats", &[], &lines.join("\n"), false),
+        ["pa_1@2#D1"]
+    );
 }

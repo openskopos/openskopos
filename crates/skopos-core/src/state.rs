@@ -235,8 +235,8 @@ impl<'a> Parsed<'a> {
         line: &'a str,
         value: &'a mut Option<Value>,
     ) -> Result<Option<Self>, String> {
-        match serde_json::from_str::<LineDoc<'a>>(line) {
-            Ok(doc) => Ok(doc.into_parsed()),
+        match serde_json::from_str::<MapOnly<LineDoc<'a>>>(line) {
+            Ok(MapOnly(doc)) => Ok(doc.into_parsed()),
             Err(_) => {
                 *value = Some(serde_json::from_str(line).map_err(|e| e.to_string())?);
                 Ok(value.as_ref().and_then(Parsed::from_value))
@@ -261,25 +261,57 @@ impl<'a> Parsed<'a> {
     }
 }
 
+/// A struct read only from a JSON object. Derived structs also accept an
+/// array of their fields, which [`Parsed::from_value`] does not, so such a
+/// line falls back to the `Value` path.
+struct MapOnly<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for MapOnly<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Object<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Object<T> {
+            type Value = T;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        d.deserialize_map(Object(std::marker::PhantomData))
+            .map(MapOnly)
+    }
+}
+
+/// Reads an optional string without copying it when it has no escapes:
+/// `#[serde(borrow)]` alone does not borrow through an `Option`.
+fn opt_str<'de: 'a, 'a, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Cow<'a, str>>, D::Error> {
+    #[derive(Deserialize)]
+    struct Str<'a>(#[serde(borrow)] Cow<'a, str>);
+    Ok(Option::<Str<'a>>::deserialize(d)?.map(|s| s.0))
+}
+
 /// The fields of a JSON line that the state needs. Every other field is
 /// skipped.
 #[derive(Deserialize)]
 struct LineDoc<'a> {
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     id: Option<Cow<'a, str>>,
     #[serde(default)]
     version: Option<Value>,
     #[serde(borrow, default)]
-    parents: Option<Vec<LineParent<'a>>>,
+    parents: Option<Vec<MapOnly<LineParent<'a>>>>,
     #[serde(borrow, default)]
-    items: Option<Vec<LineItem<'a>>>,
+    items: Option<Vec<MapOnly<LineItem<'a>>>>,
 }
 
 #[derive(Deserialize)]
 struct LineParent<'a> {
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     rel: Option<Cow<'a, str>>,
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     artifact: Option<Cow<'a, str>>,
     #[serde(default)]
     version: Option<Value>,
@@ -287,35 +319,35 @@ struct LineParent<'a> {
 
 #[derive(Deserialize)]
 struct LineItem<'a> {
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     id: Option<Cow<'a, str>>,
-    #[serde(borrow, default, rename = "type")]
+    #[serde(borrow, default, rename = "type", deserialize_with = "opt_str")]
     item_type: Option<Cow<'a, str>>,
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     status: Option<Cow<'a, str>>,
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     answer: Option<Cow<'a, str>>,
     #[serde(borrow, default)]
-    resolution: Option<LineResolution<'a>>,
-    #[serde(borrow, default)]
+    resolution: Option<MapOnly<LineResolution<'a>>>,
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     confirmation: Option<Cow<'a, str>>,
     #[serde(borrow, default)]
-    refs: Option<Vec<LineRef<'a>>>,
+    refs: Option<Vec<MapOnly<LineRef<'a>>>>,
 }
 
 #[derive(Deserialize)]
 struct LineResolution<'a> {
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     outcome: Option<Cow<'a, str>>,
 }
 
 #[derive(Deserialize)]
 struct LineRef<'a> {
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     rel: Option<Cow<'a, str>>,
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     artifact: Option<Cow<'a, str>>,
-    #[serde(borrow, default)]
+    #[serde(borrow, default, deserialize_with = "opt_str")]
     item: Option<Cow<'a, str>>,
 }
 
@@ -325,7 +357,7 @@ impl<'a> LineDoc<'a> {
         let version = self.version.as_ref().and_then(crate::whole_number)?;
         let mut replaces = Vec::new();
         let mut order = Vec::new();
-        for p in self.parents.into_iter().flatten() {
+        for MapOnly(p) in self.parents.into_iter().flatten() {
             let rel = p.rel.as_deref().unwrap_or("");
             let (Some(artifact), Some(v)) =
                 (p.artifact, p.version.as_ref().and_then(crate::whole_number))
@@ -341,7 +373,7 @@ impl<'a> LineDoc<'a> {
         }
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
-        for item in self.items.into_iter().flatten() {
+        for MapOnly(item) in self.items.into_iter().flatten() {
             let Some(item_id) = item.id.filter(|s| !s.is_empty()) else {
                 continue;
             };
@@ -354,7 +386,7 @@ impl<'a> LineDoc<'a> {
                 .refs
                 .into_iter()
                 .flatten()
-                .filter_map(|r| {
+                .filter_map(|MapOnly(r)| {
                     Some(ParsedRef {
                         rel: rel_of(r.rel.as_deref().unwrap_or(""))?,
                         artifact: r.artifact,
@@ -370,7 +402,7 @@ impl<'a> LineDoc<'a> {
                     status,
                     item.answer.as_deref(),
                     item.resolution
-                        .map(|r| r.outcome.unwrap_or_default())
+                        .map(|MapOnly(r)| r.outcome.unwrap_or_default())
                         .as_deref(),
                     item.confirmation.as_deref().unwrap_or(""),
                 ),

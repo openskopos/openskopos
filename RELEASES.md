@@ -71,6 +71,18 @@ and 0.2.
   `@openskopos/core` use them. `skopos history` and `search` get item states
   from the same code, and the output of `skopos history` does not change
   (fix release 0.3.2).
+- The one-pass search functions of `skopos-core` (`search::Search`,
+  `search_archive`, `search_lines` and `search_all`) still read archives once,
+  but they now read every archive line for the states of the hits. On a large
+  archive they take more time and memory than in 0.3.1: with 30,000
+  documents, about 0.7 s and 31 MB instead of 0.4 s and 17 MB. Use
+  `TwoPassSearch` when the archive can be read twice (fix release 0.3.2).
+- A search hit has the `status`, `text` and `version` of the last version
+  that has the item, also when the archive lines are not in version order.
+  Before, it could show an older version when two newer versions came first.
+  A hit is no longer given for an item that is only in a document that
+  another document of the same artifact version overrules (fix release
+  0.3.2).
 - `skopos search` reads an archived document whose version is written as a
   whole number with a fraction, such as `2.0`, as `skopos history` does.
   Before, it stopped with an error when the query matched such a document.

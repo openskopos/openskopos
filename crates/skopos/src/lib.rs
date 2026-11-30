@@ -1588,7 +1588,8 @@ impl Commands<'_> {
         // Two passes: the second reads again only the archived versions that
         // the states of the hits need.
         let mut acc = search::TwoPassSearch::new(query);
-        let mut archives: Vec<(bool, Vec<u8>)> = Vec::new();
+        // The archives to read again, as paths: their bytes are not kept.
+        let mut archives: Vec<(bool, &Path)> = Vec::new();
         let mut ok = true;
         for path in &files {
             let ext = path
@@ -1609,7 +1610,7 @@ impl Commands<'_> {
                         self.err(&format!("{}: {e}", path.display()));
                         ok = false;
                     }
-                    archives.push((true, bytes));
+                    archives.push((true, path));
                 }
                 Some("jsonl") | Some("ndjson") => {
                     let bytes = match self.host.read(path) {
@@ -1624,7 +1625,7 @@ impl Commands<'_> {
                         self.err(&format!("{}: {e}", path.display()));
                         ok = false;
                     }
-                    archives.push((false, bytes));
+                    archives.push((false, path));
                 }
                 _ => match self.read_any(path) {
                     Ok(doc) => {
@@ -1647,14 +1648,21 @@ impl Commands<'_> {
         }
         let mut pass = acc.finish_scan();
         if pass.needs_archives() {
-            for (zst, bytes) in &archives {
-                let read = if *zst {
+            for &(zst, path) in &archives {
+                let bytes = match self.host.read(path) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        self.err(&format!("{}: cannot read the file: {e}", path.display()));
+                        return false;
+                    }
+                };
+                let read = if zst {
                     pass.add_archive(bytes.as_slice())
                 } else {
                     pass.add_lines(bytes.as_slice())
                 };
                 if let Err(e) = read {
-                    self.err(&e);
+                    self.err(&format!("{}: {e}", path.display()));
                     return false;
                 }
             }
