@@ -1585,7 +1585,10 @@ impl Commands<'_> {
         let Ok(files) = self.expand_paths_with(inputs, is_skopos_searchable_file) else {
             return false;
         };
-        let mut acc = search::Search::new(query);
+        // Two passes: the second reads again only the archived versions that
+        // the states of the hits need.
+        let mut acc = search::TwoPassSearch::new(query);
+        let mut archives: Vec<(bool, Vec<u8>)> = Vec::new();
         let mut ok = true;
         for path in &files {
             let ext = path
@@ -1606,6 +1609,7 @@ impl Commands<'_> {
                         self.err(&format!("{}: {e}", path.display()));
                         ok = false;
                     }
+                    archives.push((true, bytes));
                 }
                 Some("jsonl") | Some("ndjson") => {
                     let bytes = match self.host.read(path) {
@@ -1620,6 +1624,7 @@ impl Commands<'_> {
                         self.err(&format!("{}: {e}", path.display()));
                         ok = false;
                     }
+                    archives.push((false, bytes));
                 }
                 _ => match self.read_any(path) {
                     Ok(doc) => {
@@ -1640,7 +1645,21 @@ impl Commands<'_> {
         if !ok {
             return false;
         }
-        let result = acc.finish();
+        let mut pass = acc.finish_scan();
+        if pass.needs_archives() {
+            for (zst, bytes) in &archives {
+                let read = if *zst {
+                    pass.add_archive(bytes.as_slice())
+                } else {
+                    pass.add_lines(bytes.as_slice())
+                };
+                if let Err(e) = read {
+                    self.err(&e);
+                    return false;
+                }
+            }
+        }
+        let result = pass.finish();
         if json {
             let mut text = serde_json::to_string_pretty(&result).expect("search serializes");
             text.push('\n');

@@ -65,6 +65,17 @@ and 0.2.
   `search::Hit` and the `SearchHit` type of `@openskopos/core` have the new
   fields `state` and `superseded_by`. Code that builds a `Hit` must set them
   (fix release 0.3.2).
+- `skopos-core` has the new types `search::TwoPassSearch` and
+  `search::HistoryPass`. They read archives twice and keep only what the
+  states of the hits need. `skopos search` and the search functions of
+  `@openskopos/core` use them. `skopos history` and `search` get item states
+  from the same code, and the output of `skopos history` does not change
+  (fix release 0.3.2).
+- `skopos search` reads an archived document whose version is written as a
+  whole number with a fraction, such as `2.0`, as `skopos history` does.
+  Before, it stopped with an error when the query matched such a document.
+  When the same artifact version is both current and archived, the current
+  one counts in both search and history (fix release 0.3.2).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

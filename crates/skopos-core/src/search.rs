@@ -6,7 +6,7 @@
 //! [`Search`] accumulates both current documents ([`Search::add_doc`] /
 //! [`Search::add_docs`]) and archived documents ([`Search::add_archive`] /
 //! [`Search::add_lines`]) as a stream. It keeps the text of the matching items
-//! (plus current-document items) only, and an outline of every document (see
+//! (plus current-document items) only, and an outline of the documents (see
 //! below), never a whole archived document.
 //!
 //! Each matching item appears once in [`SearchResult::hits`], tagged with its
@@ -16,14 +16,29 @@
 //! Each hit also has its state from [`crate::history`] over every document
 //! given, current and archived, so search and history agree: an item that is
 //! still `accepted` in its own artifact can be `superseded` by another
-//! artifact or `carried` into a compacted one. For this, the search keeps an
-//! outline of each document: the fields that history reads to find a state.
+//! artifact or `carried` into a compacted one. Both get the state from the
+//! same code. For this, the search keeps a compact outline of the documents:
+//! IDs, versions, parents, statuses and `supersedes` and `derived_from` refs.
+//! It computes states only for the artifacts that can change the state of a
+//! hit: the artifacts of the hits and, again and again, the artifacts that
+//! point into them with a `supersedes` or `derived_from` ref or a `replaces`
+//! parent.
+//!
+//! [`Search`] reads its input once, so it keeps the outline of every line.
+//! [`TwoPassSearch`] reads the archives twice and keeps much less. In the
+//! first pass it reads a line in full only when the query is on it or the
+//! line can point into another artifact; in the second pass
+//! ([`HistoryPass`]) it reads only the lines of the artifacts that the hits
+//! need, and only when they are needed.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::history::ItemState as State;
+use crate::state::{Parsed, Rank, Sym};
 
 /// Maximum Zstandard window size accepted when streaming an archive (8 MiB).
 /// Larger windows (such as `--long=27`) can exhaust WebAssembly memory.
@@ -95,7 +110,8 @@ pub struct SearchResult {
 struct Doc {
     #[serde(default)]
     id: String,
-    #[serde(default)]
+    /// A whole number, such as `2` or `2.0`, as in the history; else 0.
+    #[serde(default, deserialize_with = "whole_version")]
     version: u64,
     #[serde(default)]
     items: Vec<Item>,
@@ -157,64 +173,8 @@ struct Item {
     evidence: Vec<Evidence>,
 }
 
-/// The fields of a document that [`crate::history`] reads to find the state
-/// of each item. Text fields are left out.
-#[derive(Serialize, Deserialize)]
-struct Outline {
-    #[serde(default)]
-    id: Value,
-    #[serde(default)]
-    version: Value,
-    #[serde(default)]
-    parents: Value,
-    #[serde(default)]
-    items: Vec<OutlineItem>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct OutlineItem {
-    #[serde(default)]
-    id: Value,
-    #[serde(default, rename = "type")]
-    item_type: Value,
-    #[serde(default)]
-    status: Value,
-    #[serde(default)]
-    refs: Value,
-    /// Only whether the answer is empty matters, so a non-empty answer is
-    /// kept as `"-"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    answer: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    resolution: Option<OutlineResolution>,
-    #[serde(default)]
-    confirmation: Value,
-}
-
-#[derive(Serialize, Deserialize)]
-struct OutlineResolution {
-    #[serde(default)]
-    outcome: Value,
-}
-
-impl Outline {
-    fn read<'de, D: serde::Deserializer<'de>>(doc: D) -> Option<Self> {
-        let mut o = Self::deserialize(doc).ok()?;
-        for it in &mut o.items {
-            it.answer = it
-                .answer
-                .take()
-                .filter(|a| !a.trim().is_empty())
-                .map(|_| "-".into());
-        }
-        Some(o)
-    }
-
-    fn id_and_version(&self) -> Option<(&str, u64)> {
-        let id = self.id.as_str().filter(|s| !s.is_empty())?;
-        let version = crate::whole_number(&self.version).filter(|v| *v > 0)?;
-        Some((id, version))
-    }
+fn whole_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    Ok(crate::whole_number(&Value::deserialize(d)?).unwrap_or(0))
 }
 
 /// String fields on a `Value` item searched in addition to `text`.
@@ -371,9 +331,13 @@ struct ItemState {
 }
 
 /// Streaming search over current documents and `.skopos.jsonl.zst` archives.
+/// It reads each input once; [`TwoPassSearch`] is faster on large archives
+/// that can be read twice.
 ///
 /// Feed current documents with [`Self::add_doc`] or [`Self::add_docs`], and
 /// archives with [`Self::add_archive`] or [`Self::add_lines`], in any order.
+/// When the same artifact version is both current and archived, the current
+/// one counts; else the first one given counts.
 /// Call [`Self::finish`] to obtain deduplicated [`SearchResult`] hits that
 /// distinguish `current` from `archive` and reflect each item's latest version.
 ///
@@ -395,8 +359,15 @@ pub struct Search {
     /// lookup in the streaming prefilter path.
     matched_artifacts: HashSet<String>,
     items: HashMap<(String, String), ItemState>,
-    /// An outline of every document, for the history.
-    outlines: Vec<Outline>,
+    /// The outline of the documents, for the state of each hit.
+    outline: crate::state::Outline,
+    /// For each artifact, the artifacts that point into it.
+    into: HashMap<Sym, Vec<Sym>>,
+    /// Keep the outline of every line (one pass), or only of the lines
+    /// that need it now (two passes).
+    keep_all: bool,
+    current_seq: u64,
+    archive_seq: u64,
 }
 
 impl Search {
@@ -420,7 +391,11 @@ impl Search {
             artifact_latest: HashMap::new(),
             matched_artifacts: HashSet::new(),
             items: HashMap::new(),
-            outlines: Vec::new(),
+            outline: Default::default(),
+            into: HashMap::new(),
+            keep_all: true,
+            current_seq: 0,
+            archive_seq: 0,
         }
     }
 
@@ -435,7 +410,11 @@ impl Search {
         };
         self.documents += 1;
         self.documents_parsed += 1;
-        self.outlines.extend(Outline::read(doc));
+        if let Some(p) = Parsed::from_value(doc) {
+            let seq = self.current_seq;
+            self.current_seq += 1;
+            self.note(&p, Rank::Current, seq);
+        }
         let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
         let version = obj
             .get("version")
@@ -519,15 +498,29 @@ impl Search {
                 continue;
             }
             self.documents += 1;
-            // Every line goes into the history, even when the query is not on it.
-            let outline = Outline::read(&mut serde_json::Deserializer::from_str(trimmed));
-            let id_and_version = outline
-                .as_ref()
-                .and_then(|o| o.id_and_version())
-                .map(|(id, v)| (id.to_string(), v));
-            self.outlines.extend(outline);
             let line_has_query =
                 !self.prefilter || contains(trimmed, &self.query, self.ascii_query);
+            // Every line goes into the outline: in full when this search keeps
+            // everything, the query is on the line, or the line can point
+            // into another artifact, and else only its artifact and version.
+            let seq = self.archive_seq;
+            self.archive_seq += 1;
+            let mut value = None;
+            let parsed = if self.keep_all || line_has_query || may_point_elsewhere(trimmed) {
+                Parsed::from_line(trimmed, &mut value).ok().flatten()
+            } else {
+                None
+            };
+            let id_and_version = match &parsed {
+                Some(p) => {
+                    self.note(p, Rank::Archive, seq);
+                    Some((p.id.to_string(), p.version))
+                }
+                None => header(trimmed).inspect(|(id, v)| {
+                    self.outline
+                        .add(&Parsed::header(id, *v), Rank::Archive, seq, false);
+                }),
+            };
             if !line_has_query {
                 if let Some((art, ver)) = id_and_version {
                     self.record_artifact_version(&art, ver, Source::Archive);
@@ -590,6 +583,18 @@ impl Search {
         }
     }
 
+    /// Adds a document to the outline, with the artifacts it points into.
+    fn note(&mut self, p: &Parsed<'_>, rank: Rank, seq: u64) {
+        let art = self.outline.add(p, rank, seq, true);
+        for a in p.points_into() {
+            let target = self.outline.syms.add(a);
+            let from = self.into.entry(target).or_default();
+            if !from.contains(&art) {
+                from.push(art);
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn record_item(
         &mut self,
@@ -620,8 +625,12 @@ impl Search {
             matched_source: None,
             matched_versions: Vec::new(),
         });
+        // The same document wins as in the history: a current document over
+        // an archived one, and else the first one.
         if doc_version > entry.latest_version
-            || (doc_version == entry.latest_version && source == Source::Current)
+            || (doc_version == entry.latest_version
+                && source == Source::Current
+                && entry.latest_source != Source::Current)
         {
             entry.latest_version = doc_version;
             entry.latest_source = source;
@@ -675,14 +684,48 @@ impl Search {
 
     /// Consumes the search accumulator and returns sorted hits.
     pub fn finish(self) -> SearchResult {
-        let docs: Vec<Value> = self
-            .outlines
-            .iter()
-            .filter_map(|o| serde_json::to_value(o).ok())
+        self.finish_scan().finish()
+    }
+
+    /// The artifacts whose states the hits need: the artifacts of the hits,
+    /// and again and again the artifacts that point into them.
+    fn finish_scan(self) -> HistoryPass {
+        let mut closure = HashSet::new();
+        let mut todo = Vec::new();
+        for a in &self.matched_artifacts {
+            if let Some(s) = self.outline.syms.get(a) {
+                if closure.insert(s) {
+                    todo.push(s);
+                }
+            }
+        }
+        while let Some(a) = todo.pop() {
+            for &b in self.into.get(&a).into_iter().flatten() {
+                if closure.insert(b) {
+                    todo.push(b);
+                }
+            }
+        }
+        HistoryPass {
+            search: self,
+            closure,
+            archive_seq: 0,
+        }
+    }
+
+    fn result(self, closure: &HashSet<Sym>) -> SearchResult {
+        let order: Vec<Sym> = self
+            .outline
+            .chain_order()
+            .into_iter()
+            .filter(|a| closure.contains(a))
             .collect();
-        let history = crate::history::history(&docs);
-        let states: HashMap<&str, &crate::history::ItemHistory> =
-            history.items.iter().map(|i| (i.key.as_str(), i)).collect();
+        let mut solved: HashMap<(Sym, Sym), (State, Vec<String>)> =
+            crate::state::solve(&self.outline, &order)
+                .into_iter()
+                .map(|s| ((s.artifact, s.id), (s.state, s.superseded_by)))
+                .collect();
+        let syms = &self.outline.syms;
         let mut hits: Vec<Hit> = self
             .items
             .into_iter()
@@ -702,16 +745,19 @@ impl Search {
                 // present in the archive, even if its artifact has a newer
                 // current version without it.
                 let source = st.latest_source;
-                let h = states.get(format!("{artifact}#{item}").as_str());
-                let state = h.map_or_else(
-                    || match st.status.as_str() {
-                        "accepted" => crate::history::ItemState::InForce,
-                        "rejected" => crate::history::ItemState::Rejected,
-                        _ => crate::history::ItemState::Proposed,
-                    },
-                    |h| h.state,
-                );
-                let superseded_by = h.map(|h| h.superseded_by.clone()).unwrap_or_default();
+                // A document with no artifact ID or version has no history.
+                let (state, superseded_by) = syms
+                    .get(&artifact)
+                    .zip(syms.get(&item))
+                    .and_then(|key| solved.remove(&key))
+                    .unwrap_or_else(|| {
+                        let state = match st.status.as_str() {
+                            "accepted" => State::InForce,
+                            "rejected" => State::Rejected,
+                            _ => State::Proposed,
+                        };
+                        (state, Vec::new())
+                    });
                 Some(Hit {
                     reference: format!("{artifact}@{}#{item}", st.latest_version),
                     artifact,
@@ -751,6 +797,124 @@ impl Search {
             hits,
         }
     }
+}
+
+/// The artifact ID and version of a JSON line.
+fn header(line: &str) -> Option<(String, u64)> {
+    peek_id_and_version(line).or_else(|| {
+        let mut value = None;
+        Parsed::from_line(line, &mut value)
+            .ok()
+            .flatten()
+            .map(|p| (p.id.into_owned(), p.version))
+    })
+}
+
+/// True if a JSON line can point into another artifact or order the
+/// chains: a `supersedes`, `derived_from` or `replaces` ref or parent, or an
+/// `input` parent. A line with an escape can hide one of these words.
+fn may_point_elsewhere(line: &str) -> bool {
+    line.contains("\\u")
+        || (line.contains("\"rel\"")
+            && [
+                "\"supersedes\"",
+                "\"derived_from\"",
+                "\"replaces\"",
+                "\"input\"",
+            ]
+            .iter()
+            .any(|w| line.contains(w)))
+}
+
+/// Quick scan of a JSON line for the top-level `"id"` and `"version"`, in
+/// any key order, without allocating for the rest of the line. `None` when it
+/// cannot be sure, such as an escaped ID or a version like `2.0`; [`header`]
+/// then reads the line in full.
+fn peek_id_and_version(line: &str) -> Option<(String, u64)> {
+    let bytes = line.as_bytes();
+    let mut id: Option<&str> = None;
+    let mut version: Option<u64> = None;
+    let mut depth = 0u32;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' | b'[' => {
+                depth += 1;
+                i += 1;
+            }
+            b'}' | b']' => {
+                depth = depth.checked_sub(1)?;
+                i += 1;
+            }
+            b'"' => {
+                let start = i + 1;
+                i = skip_json_string(bytes, i)?;
+                if depth != 1 {
+                    continue;
+                }
+                let key = &line[start..i - 1];
+                let mut j = i;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                // A string followed by `:` at the top level is a key.
+                if j >= bytes.len() || bytes[j] != b':' {
+                    continue;
+                }
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                match key {
+                    "id" => {
+                        if bytes.get(j) != Some(&b'"') {
+                            return None;
+                        }
+                        let end = skip_json_string(bytes, j)?;
+                        let val = &line[j + 1..end - 1];
+                        if val.is_empty() || val.contains('\\') || id.is_some() {
+                            return None;
+                        }
+                        id = Some(val);
+                        i = end;
+                    }
+                    "version" => {
+                        let vs = j;
+                        while j < bytes.len() && bytes[j].is_ascii_digit() {
+                            j += 1;
+                        }
+                        if j == vs
+                            || version.is_some()
+                            || matches!(bytes.get(j), Some(b'.' | b'e' | b'E'))
+                        {
+                            return None;
+                        }
+                        version = Some(line[vs..j].parse().ok()?);
+                        i = j;
+                    }
+                    // A key can repeat, and `\\` can hide `id` or `version`.
+                    _ if key.contains('\\') => return None,
+                    _ => {}
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Some((id?.to_string(), version?))
+}
+
+/// Given `bytes[quote_pos] == b'"'`, returns the index just past the closing
+/// quote, respecting `\` escapes.
+fn skip_json_string(bytes: &[u8], quote_pos: usize) -> Option<usize> {
+    let mut i = quote_pos + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => i += 2,
+            b'"' => return Some(i + 1),
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 /// Encodes a slice of OpenSkopos documents as a Zstandard-compressed JSON Lines
@@ -861,11 +1025,138 @@ pub fn search_all<R: Read>(
     query: &str,
 ) -> Result<SearchResult, String> {
     let mut s = Search::new(query);
+    s.add_docs(current_docs)?;
     for archive in archives {
         s.add_archive(archive)?;
     }
-    s.add_docs(current_docs)?;
     Ok(s.finish())
+}
+
+/// A search that reads the archives twice to keep memory and time low on
+/// large archives. Use it when the archives can be read again, such as bytes
+/// in memory or files.
+///
+/// Feed the first pass like a [`Search`], then call
+/// [`TwoPassSearch::finish_scan`]. If [`HistoryPass::needs_archives`] is
+/// true, give the [`HistoryPass`] the same archives again, in the same order,
+/// then call [`HistoryPass::finish`]. The result is the same as with
+/// [`Search`].
+///
+/// ```
+/// use skopos_core::search::TwoPassSearch;
+/// let lines = r#"{"id":"pa_1","version":1,"items":[{"id":"D1","type":"decision","status":"accepted","text":"Count seats."}]}
+/// {"id":"pa_2","version":1,"items":[{"id":"D1","type":"decision","status":"accepted","text":"Count at once.","refs":[{"rel":"supersedes","artifact":"pa_1","item":"D1"}]}]}"#;
+/// let mut s = TwoPassSearch::new("seats");
+/// s.add_lines(lines.as_bytes()).unwrap();
+/// let mut pass = s.finish_scan();
+/// if pass.needs_archives() {
+///     pass.add_lines(lines.as_bytes()).unwrap();
+/// }
+/// let r = pass.finish();
+/// assert_eq!(r.hits[0].superseded_by, ["pa_2@1#D1"]);
+/// ```
+pub struct TwoPassSearch(Search);
+
+impl TwoPassSearch {
+    /// Starts a new search for `query` (case-insensitive substring match).
+    pub fn new(query: &str) -> Self {
+        let mut s = Search::new(query);
+        s.keep_all = false;
+        Self(s)
+    }
+
+    /// Adds a current document. Current documents are read once.
+    pub fn add_doc(&mut self, doc: &Value) -> Result<(), String> {
+        self.0.add_doc(doc)
+    }
+
+    /// Adds current documents.
+    pub fn add_docs(&mut self, docs: &[Value]) -> Result<(), String> {
+        self.0.add_docs(docs)
+    }
+
+    /// First pass over a `.skopos.jsonl.zst` archive.
+    pub fn add_archive<R: Read>(&mut self, archive: R) -> Result<(), String> {
+        self.0.add_archive(archive)
+    }
+
+    /// First pass over plain JSON Lines (archived).
+    pub fn add_lines<R: BufRead>(&mut self, lines: R) -> Result<(), String> {
+        self.0.add_lines(lines)
+    }
+
+    /// Ends the first pass.
+    pub fn finish_scan(self) -> HistoryPass {
+        self.0.finish_scan()
+    }
+}
+
+/// The second pass of a [`TwoPassSearch`]: it reads the archived versions of
+/// the artifacts that the states of the hits depend on.
+pub struct HistoryPass {
+    search: Search,
+    closure: HashSet<Sym>,
+    archive_seq: u64,
+}
+
+impl HistoryPass {
+    /// True if the hits need archived versions that the first pass did not
+    /// keep. When false, [`Self::finish`] can be called at once.
+    pub fn needs_archives(&self) -> bool {
+        self.closure
+            .iter()
+            .any(|&a| self.search.outline.missing_body(a))
+    }
+
+    /// Second pass over a `.skopos.jsonl.zst` archive. Give the archives in
+    /// the same order as in the first pass.
+    pub fn add_archive<R: Read>(&mut self, archive: R) -> Result<(), String> {
+        if !self.needs_archives() {
+            return Ok(());
+        }
+        let reader = MultiFrameZstd::new(archive, MAX_WINDOW_SIZE);
+        self.add_lines(BufReader::with_capacity(1 << 16, reader))
+    }
+
+    /// Second pass over plain JSON Lines.
+    pub fn add_lines<R: BufRead>(&mut self, mut lines: R) -> Result<(), String> {
+        let needed = self.needs_archives();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if lines.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
+                break;
+            }
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            if trimmed.is_empty() {
+                continue;
+            }
+            let seq = self.archive_seq;
+            self.archive_seq += 1;
+            if !needed {
+                continue;
+            }
+            let outline = &mut self.search.outline;
+            let Some((id, version)) = header(trimmed) else {
+                continue;
+            };
+            let Some(art) = outline.syms.get(&id) else {
+                continue;
+            };
+            if self.closure.contains(&art) && outline.wants_body(art, version, Rank::Archive, seq) {
+                let mut value = None;
+                if let Ok(Some(p)) = Parsed::from_line(trimmed, &mut value) {
+                    outline.add(&p, Rank::Archive, seq, true);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns the sorted hits, each with its state.
+    pub fn finish(self) -> SearchResult {
+        self.search.result(&self.closure)
+    }
 }
 
 /// Streaming reader over one or more concatenated Zstandard frames (RFC 8878),
