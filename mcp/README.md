@@ -66,7 +66,7 @@ in it. Upload it as a standalone Bunny Edge Script.
 3. Add the repository secrets `BUNNY_MCP_SCRIPT_ID` and `BUNNY_MCP_DEPLOY_KEY`
    from the script's Deployments > Settings page. The "Deploy MCP server"
    workflow then builds, tests, uploads and publishes `dist/bunny.js` on
-   each push to main that changes `mcp/`, the specification 0.2 or the logo
+   each push to main that changes `mcp/`, the specification 0.3 or the logo
    files. Run it from the Actions tab for the first deploy.
 4. On the pull zone, turn on Bunny Shield and add a rate limit rule for
    `/mcp`. The public server allows 20 requests in 10 seconds for one IP

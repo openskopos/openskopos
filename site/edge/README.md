@@ -21,6 +21,10 @@ workflow.
    - Origin URL: `http://185.199.108.153`, one of the GitHub Pages addresses.
    - Turn on Forward Host Header. GitHub Pages picks the site by its hostname.
      Without it, every page shows GitHub's "Site not found" page.
+   - Under Caching, turn on Vary Cache by hostname (`EnableHostnameVary` in
+     the API). GitHub answers `www.openskopos.org/` with a redirect to
+     `http://openskopos.org/`. Without the setting, both hostnames share one
+     cache entry, so the apex serves that redirect and the home page loops.
 
    Do not use `openskopos.github.io` as the origin. GitHub redirects it to
    openskopos.org, which goes back to Bunny and loops.
