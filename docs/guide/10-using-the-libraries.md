@@ -1,4 +1,4 @@
-# 9. Using the libraries
+# 10. Using the libraries
 
 Everything the `skopos` CLI does lives in one pure Rust library, `skopos-core`.
 It performs no file or network I/O and compiles to `wasm32-unknown-unknown`, so

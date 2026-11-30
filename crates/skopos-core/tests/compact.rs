@@ -5,7 +5,7 @@ use skopos_core::compact::{compact, Compaction, Options, Reason, Unchanged};
 use skopos_core::history::{history, ItemState};
 use skopos_core::merge;
 
-const SCHEMA: &str = "https://openskopos.org/schema/artifact/0.2.json";
+const SCHEMA: &str = "https://openskopos.org/schema/artifact/0.3.json";
 
 fn doc(id: &str, version: u64, kind: &str, items: Value) -> Value {
     let mut d = json!({
@@ -114,7 +114,7 @@ fn one_artifact_continues_with_its_ids() {
         d["parents"][1],
         json!({"rel": "replaces", "artifact": "pa_a000000000000001", "version": 2})
     );
-    assert_eq!(d["$schema"], skopos_core::DRAFT_0_3_SCHEMA_URL);
+    assert_eq!(d["$schema"], skopos_core::SCHEMA_URL);
     assert_eq!(d.get("method"), None, "stale method is cleared");
     assert_eq!(d.get("session"), None, "stale session is cleared");
     assert_eq!(

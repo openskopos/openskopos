@@ -40,8 +40,10 @@ everyone tomorrow.
 ## What OpenSkopos gives a team
 
 OpenSkopos is a plain-text, version-controlled file format (`.skopos.json`,
-`.skopos.yaml`, or `.skopos.md`) built for the decisions a team makes before an
-agent writes code.
+`.skopos.yaml`, or `.skopos.md`) and a matching toolset for the decisions a
+team makes before work is handed over to an AI agent. The file format captures
+the team's decisions, and the tools enforce consistency and keep every decision
+traceable over time.
 
 Each decision is stored as a typed item: a goal (`G`), requirement (`FR`),
 constraint (`C`), assumption (`A`), decision (`D`), risk (`R`), open question

@@ -15,6 +15,7 @@ for (const stream of [process.stdout, process.stderr]) {
 const host = {
   readFile: (path) => fs.readFileSync(path),
   writeFile: (path, text) => fs.writeFileSync(path, text),
+  writeBytes: (path, bytes) => fs.writeFileSync(path, bytes),
   exists: (path) => fs.existsSync(path),
   isDir: (path) =>
     fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false,

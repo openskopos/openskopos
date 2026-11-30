@@ -214,9 +214,13 @@ skopos compact billing/*.skopos.json \
 
 ## Searching current documents and archives
 
-When older versions are stored in compressed `.skopos.jsonl.zst` archives (JSON
-Lines compressed with Zstandard), search reads both current documents and
-archives together as a stream.
+When you run `skopos compact --out compacted`, it also writes
+`compacted/archive.skopos.jsonl.zst` containing every compacted input document
+compressed with Zstandard (JSON Lines + Zstandard). Pass `--archive PATH` to
+write the archive to a custom path.
+
+`skopos search` (and the same streaming API in `skopos-core` and
+`@openskopos/core`) searches current documents and compressed archives together:
 
 - Each matching item appears once with its newest known version and status.
 - Each hit is labeled with `source` (`current` or `archive`), with current hits
@@ -235,8 +239,11 @@ archives together as a stream.
 # Preview the compaction report without writing files
 skopos compact billing/*.skopos.json
 
-# Write <kind>.skopos.json drafts into a folder
+# Write <kind>.skopos.json drafts and archive.skopos.jsonl.zst into a folder
 skopos compact billing/*.skopos.json --out compacted
+
+# Search current documents and the compressed archive together
+skopos search "seat limit" billing/spec.skopos.json compacted/archive.skopos.jsonl.zst
 
 # Include read-only context from other areas and emit JSON
 skopos compact billing/*.skopos.json --context other/spec.skopos.json --json

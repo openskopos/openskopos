@@ -1,7 +1,7 @@
 # Documentation
 
 These pages tell you how to use OpenSkopos documents and the tools of the
-reference implementation. The [specification](../spec/0.2/README.md) defines
+reference implementation. The [specification](../spec/0.3/README.md) defines
 the format.
 
 ## Start here

@@ -29,7 +29,8 @@ local pages = {
   ["docs/guide/06-working-in-parallel.md"] = "/guide/working-in-parallel/",
   ["docs/guide/07-keeping-an-area-clean.md"] = "/guide/keeping-an-area-clean/",
   ["docs/guide/08-handing-off-to-agents.md"] = "/guide/handing-off-to-agents/",
-  ["docs/guide/09-using-the-libraries.md"] = "/guide/using-the-libraries/",
+  ["docs/guide/09-running-in-ci.md"] = "/guide/running-in-ci/",
+  ["docs/guide/10-using-the-libraries.md"] = "/guide/using-the-libraries/",
   ["docs/install.md"] = "/docs/install/",
   ["docs/mcp.md"] = "/docs/mcp/",
   ["docs/editors.md"] = "/docs/editors/",
@@ -106,12 +107,12 @@ function Para(para)
   return para
 end
 
--- In a table, code with no spaces, such as a field name or a rule name, must
--- not break across lines. The class "nowrap" in style.css does this.
+-- In a table, code that is short or has no spaces, such as a field name or
+-- command flag, must not break across lines (class "nowrap" in style.css).
 function Table(tbl)
   return tbl:walk({
     Code = function(code)
-      if not code.text:find("%s") then
+      if not code.text:find("%s") or #code.text <= 24 then
         code.classes:insert("nowrap")
       end
       return code

@@ -211,8 +211,6 @@ body.is-book footer,
   color: var(--ink);
   font-weight: 600;
   background: var(--code-bg);
-  border-left: 3px solid var(--dot);
-  padding-left: 5px;
 }
 .book-pager {
   display: flex;

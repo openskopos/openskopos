@@ -23,8 +23,8 @@ use skopos_core::fix::{fix_all, Fix};
 use skopos_core::markdown::Fill;
 use skopos_core::render::{self, HtmlOptions, TerminalOptions};
 use skopos_core::{
-    assign_ids_with, check, compact, diff, history, markdown, merge, parse, write, Format, Problem,
-    Value,
+    assign_ids_with, check, compact, diff, history, markdown, merge, parse, search, write, Format,
+    Problem, Value,
 };
 
 /// The file system and the terminal, as the commands see them.
@@ -37,6 +37,8 @@ pub trait Host {
     /// Writes a file. The file is made if it does not exist, and replaced if
     /// it does.
     fn write(&mut self, path: &Path, text: &str) -> io::Result<()>;
+    /// Writes raw bytes to a file, creating or replacing it.
+    fn write_bytes(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()>;
     /// True if a file or folder exists at the path.
     fn exists(&mut self, path: &Path) -> bool;
     /// True if the path is a folder.
@@ -71,7 +73,7 @@ pub enum Stream {
 #[command(
     name = "skopos",
     version,
-    about = "Check, format, convert, import, export, compare, trace, merge and render OpenSkopos documents"
+    about = "Check, format, convert, import, export, compare, trace, merge, compact, search and render OpenSkopos documents"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -82,24 +84,42 @@ struct Cli {
 enum Command {
     /// Check documents against the schema and the rules of the specification.
     ///
+    /// Pass files or folders (folders are searched recursively for
+    /// `*.skopos.json`, `*.skopos.yaml`, and `*.skopos.yml` files).
+    ///
     /// The exit code is 1 if a document has a problem. With --json, each
     /// problem has a hint for people, and a fix when the fix needs no choice.
+    /// Combine `--fmt`, `--ids`, and `--conflicts` (or pass `--all` to enable
+    /// all three) to run every check in one command.
     Check {
-        /// JSON, YAML or Markdown files (.json, .yaml, .yml or .md)
+        /// JSON, YAML, or Markdown files, or folders containing OpenSkopos files
         #[arg(required = true)]
         files: Vec<PathBuf>,
         /// Write the problems as JSON
         #[arg(long)]
         json: bool,
         /// Apply the fixes that need no choice, such as a counter that is too
-        /// low, and write each JSON or YAML file again. Name each fix. The
-        /// problems that are left need a person.
+        /// low, and write each JSON or YAML file again. With `--ids` or `--all`,
+        /// also assigns missing IDs. With `--fmt` or `--all`, also formats files.
         #[arg(long)]
         fix: bool,
+        /// Also check that JSON and YAML files are in canonical key order and layout
+        #[arg(long)]
+        fmt: bool,
+        /// Also check for missing document, participant, or item IDs and
+        /// unresolved participant names
+        #[arg(long)]
+        ids: bool,
+        /// Also fail if any document has open merge or term conflicts
+        #[arg(long)]
+        conflicts: bool,
+        /// Run all checks: schema and rules, `--fmt`, `--ids`, and `--conflicts`
+        #[arg(long)]
+        all: bool,
     },
     /// Write documents again in the canonical key order and layout.
     Fmt {
-        /// JSON or YAML files. Each file keeps its format.
+        /// JSON or YAML files, or folders containing OpenSkopos files. Each file keeps its format.
         #[arg(required = true)]
         files: Vec<PathBuf>,
         /// Change no files. Name each file that is not in the canonical
@@ -150,7 +170,7 @@ enum Command {
     /// resolve to their assigned `P<n>` IDs. A changed file is written in the
     /// canonical layout.
     Ids {
-        /// JSON or YAML files
+        /// JSON or YAML files, or folders containing OpenSkopos files
         #[arg(required = true)]
         files: Vec<PathBuf>,
         /// Change no files. Name each file that needs IDs or has a counter that
@@ -271,21 +291,46 @@ enum Command {
         /// supersession without compacting them
         #[arg(long = "context", value_name = "FILE")]
         context: Vec<PathBuf>,
-        /// Write each draft to this folder as <kind>.skopos.json. Without
-        /// it, nothing is written
+        /// Write each draft to this folder as <kind>.skopos.json, plus
+        /// archive.skopos.jsonl.zst containing the compacted source documents.
+        /// Without it, nothing is written
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
+        /// Also write a Zstandard-compressed JSON Lines archive
+        /// (`.skopos.jsonl.zst`) of the input documents to this path. When
+        /// `--out` is set without `--archive`, writes `<DIR>/archive.skopos.jsonl.zst`
+        #[arg(long, value_name = "FILE")]
+        archive: Option<PathBuf>,
         /// Write the whole result as JSON: the drafts, the items left out
         /// and the conflicts
         #[arg(long)]
         json: bool,
     },
-    /// List the conflicts of a merged document that are still open.
+    /// Search current OpenSkopos documents and `.skopos.jsonl.zst` archives.
+    ///
+    /// Searches JSON, YAML, and Markdown documents alongside `.skopos.jsonl.zst`
+    /// and `.jsonl` archives. Pass files or folders (folders are searched
+    /// recursively for OpenSkopos files and `.skopos.jsonl.zst` archives). Each
+    /// matching item appears once with its newest known version, tagged
+    /// `[current]` or `[archive]`.
+    Search {
+        /// Word or phrase to search for, ignoring case
+        query: String,
+        /// Current documents (`.json`, `.yaml`, `.yml`, `.md`), archives
+        /// (`.skopos.jsonl.zst`, `.jsonl`), or folders containing them
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Write the search result as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the conflicts of one or more merged documents that are still open.
     ///
     /// The exit code is 1 while a conflict is open.
     Conflicts {
-        /// A merged document
-        file: PathBuf,
+        /// One or more documents, or folders containing OpenSkopos files
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
         /// Write the conflicts as JSON
         #[arg(long)]
         json: bool,
@@ -414,7 +459,24 @@ where
     };
     let mut cmd = Commands { host };
     let ok = match cli.command {
-        Command::Check { files, json, fix } => cmd.check(&files, json, fix),
+        Command::Check {
+            files,
+            json,
+            fix,
+            fmt,
+            ids,
+            conflicts,
+            all,
+        } => cmd.check(
+            &files,
+            CheckOptions {
+                json,
+                fix,
+                fmt: fmt || all,
+                ids: ids || all,
+                conflicts: conflicts || all,
+            },
+        ),
         Command::Fmt { files, check } => cmd.fmt(&files, check),
         Command::Convert {
             file,
@@ -474,9 +536,11 @@ where
             files,
             context,
             out,
+            archive,
             json,
-        } => cmd.compact(&files, &context, out.as_deref(), json),
-        Command::Conflicts { file, json } => cmd.conflicts(&file, json),
+        } => cmd.compact(&files, &context, out.as_deref(), archive.as_deref(), json),
+        Command::Search { query, files, json } => cmd.search(&query, &files, json),
+        Command::Conflicts { files, json } => cmd.conflicts(&files, json),
         Command::Resolve { file, id } => cmd.resolve(&file, &id),
         Command::Render {
             file,
@@ -585,6 +649,15 @@ fn speckit_folder_number(folder: &str) -> Option<(u32, &str)> {
     Some((folder[..digits].parse().ok()?, rest))
 }
 
+#[derive(Clone, Copy)]
+struct CheckOptions {
+    json: bool,
+    fix: bool,
+    fmt: bool,
+    ids: bool,
+    conflicts: bool,
+}
+
 #[derive(Serialize)]
 struct FileProblems {
     file: String,
@@ -592,6 +665,52 @@ struct FileProblems {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     fixed: Vec<Fix>,
     problems: Vec<Problem>,
+}
+
+#[derive(Serialize)]
+struct FileConflicts {
+    file: String,
+    conflicts: Vec<merge::OpenConflict>,
+}
+
+/// True if a file name in a folder walk is an OpenSkopos data file
+/// (`*.skopos.json`, `*.skopos.yaml`, or `*.skopos.yml`).
+fn is_skopos_data_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".skopos.json")
+        || lower.ends_with(".skopos.yaml")
+        || lower.ends_with(".skopos.yml")
+}
+
+/// True if a file name in a folder walk is searchable by `skopos search`
+/// (`*.skopos.json`, `*.skopos.yaml`, `*.skopos.yml`, or `*.skopos.jsonl.zst`).
+fn is_skopos_searchable_file(name: &str) -> bool {
+    is_skopos_data_file(name) || name.to_ascii_lowercase().ends_with(".skopos.jsonl.zst")
+}
+
+fn format_id_report(report: &skopos_core::IdReport) -> String {
+    let mut changes: Vec<String> = Vec::new();
+    if let Some(ref id) = report.artifact_id {
+        changes.push(format!("/id gets {id}"));
+    }
+    for a in &report.participants {
+        changes.push(format!("/participants/{} gets {}", a.index, a.id));
+    }
+    if report.participant_refs_changed && report.participants.is_empty() {
+        changes.push("participant references updated".to_string());
+    }
+    for a in &report.assigned {
+        changes.push(format!("/items/{} gets {}", a.index, a.id));
+    }
+    if report.counters_changed {
+        changes.push("id_counters changes".to_string());
+    }
+    changes.join(", ")
+}
+
+/// Directories skipped during recursive folder walks.
+fn skip_walk_dir(name: &str) -> bool {
+    matches!(name, ".git" | "node_modules" | "target")
 }
 
 /// The commands, with the host that they use.
@@ -615,6 +734,16 @@ impl Commands<'_> {
 
     fn write_file(&mut self, path: &Path, text: &str) -> bool {
         match self.host.write(path, text) {
+            Ok(()) => true,
+            Err(e) => {
+                self.err(&format!("{}: cannot write the file: {e}", path.display()));
+                false
+            }
+        }
+    }
+
+    fn write_bytes_file(&mut self, path: &Path, bytes: &[u8]) -> bool {
+        match self.host.write_bytes(path, bytes) {
             Ok(()) => true,
             Err(e) => {
                 self.err(&format!("{}: cannot write the file: {e}", path.display()));
@@ -711,24 +840,187 @@ impl Commands<'_> {
         None
     }
 
-    fn check(&mut self, files: &[PathBuf], json: bool, fix: bool) -> bool {
-        let mut results = Vec::with_capacity(files.len());
-        for path in files {
-            let mut fixed = vec![];
-            let problems = match self.read_any_with_format(path) {
-                // The Markdown reader already checked the document.
-                Ok((_, FileFormat::Markdown)) => vec![],
-                Ok((doc, FileFormat::Data(format))) if fix => {
-                    let (new_doc, applied) = fix_all(&doc);
-                    if !applied.is_empty() && !self.write_file(path, &write(&new_doc, format)) {
-                        return false;
-                    }
-                    fixed = applied;
-                    check(&new_doc)
+    fn walk_dir_matching(
+        &mut self,
+        dir: &Path,
+        matcher: fn(&str) -> bool,
+        out: &mut Vec<PathBuf>,
+    ) -> bool {
+        let mut names = match self.host.read_dir(dir) {
+            Ok(n) => n,
+            Err(e) => {
+                self.err(&format!("{}: cannot read the folder: {e}", dir.display()));
+                return false;
+            }
+        };
+        names.sort();
+        for name in names {
+            let full = dir.join(&name);
+            if self.host.is_dir(&full) {
+                if !skip_walk_dir(&name) && !self.walk_dir_matching(&full, matcher, out) {
+                    return false;
                 }
-                Ok((doc, FileFormat::Data(_))) => check(&doc),
-                Err(problems) => problems,
-            };
+            } else if matcher(&name) {
+                out.push(full);
+            }
+        }
+        true
+    }
+
+    fn expand_paths(&mut self, inputs: &[PathBuf]) -> Result<Vec<PathBuf>, bool> {
+        self.expand_paths_with(inputs, is_skopos_data_file)
+    }
+
+    fn expand_paths_with(
+        &mut self,
+        inputs: &[PathBuf],
+        matcher: fn(&str) -> bool,
+    ) -> Result<Vec<PathBuf>, bool> {
+        let mut out = Vec::new();
+        for path in inputs {
+            // A folder whose name ends in `.json`, `.yaml`, `.yml`, or `.md`
+            // (for example `folder.json/`) is treated as a file path so reading
+            // it reports the expected "Is a directory" error instead of
+            // silently expanding to zero files.
+            if self.host.is_dir(path) && format_of(path).is_err() {
+                let mut found = Vec::new();
+                if !self.walk_dir_matching(path, matcher, &mut found) {
+                    return Err(false);
+                }
+                found.sort();
+                out.extend(found);
+            } else {
+                out.push(path.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    fn check(&mut self, inputs: &[PathBuf], opts: CheckOptions) -> bool {
+        let Ok(files) = self.expand_paths(inputs) else {
+            return false;
+        };
+        let mut results = Vec::with_capacity(files.len());
+        for path in &files {
+            let mut fixed = vec![];
+            let mut problems = Vec::new();
+            match format_of(path) {
+                Err(p) => problems.push(p),
+                Ok(FileFormat::Markdown) => match self.read_any_with_format(path) {
+                    Ok((doc, _)) => {
+                        if opts.conflicts {
+                            for c in merge::conflicts(&doc) {
+                                problems.push(
+                                    Problem::rule("", "open-conflict", format!("open conflict: {c}"))
+                                        .with_hint(
+                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                        ),
+                                );
+                            }
+                        }
+                    }
+                    Err(errs) => problems.extend(errs),
+                },
+                Ok(FileFormat::Data(format)) => match self.read_text(path) {
+                    Err(p) => problems.push(p),
+                    Ok(raw_text) => match parse(&raw_text, format) {
+                        Err(p) => problems.push(p),
+                        Ok(mut doc) => {
+                            let mut dirty = false;
+                            let mut id_errors = Vec::new();
+                            if opts.fix && opts.ids {
+                                match assign_ids_with(&mut doc, &mut || {
+                                    self.host.fill().artifact_id
+                                }) {
+                                    Ok(report) if report.changed() => {
+                                        dirty = true;
+                                        fixed.push(Fix {
+                                            label: format_id_report(&report),
+                                            patch: vec![],
+                                        });
+                                    }
+                                    Ok(_) => {}
+                                    Err(errs) => id_errors = errs,
+                                }
+                            }
+                            if opts.fix {
+                                let (new_doc, applied) = fix_all(&doc);
+                                if !applied.is_empty() {
+                                    doc = new_doc;
+                                    dirty = true;
+                                    fixed.extend(applied);
+                                }
+                            }
+                            let canonical = write(&doc, format);
+                            if opts.fix && opts.fmt && !dirty && canonical != raw_text {
+                                dirty = true;
+                                fixed.push(Fix {
+                                    label: "Format in canonical layout".to_string(),
+                                    patch: vec![],
+                                });
+                            }
+                            if dirty && !self.write_file(path, &canonical) {
+                                return false;
+                            }
+                            let doc_problems = check(&doc);
+                            if doc_problems.is_empty() {
+                                problems.extend(id_errors);
+                            } else {
+                                problems.extend(doc_problems);
+                            }
+                            if opts.ids && !opts.fix {
+                                let mut probe = doc.clone();
+                                match assign_ids_with(&mut probe, &mut || {
+                                    "pa_0000000000000000".to_string()
+                                }) {
+                                    Ok(report) if report.changed() => {
+                                        problems.push(
+                                            Problem::rule(
+                                                "",
+                                                "ids",
+                                                format!("needs IDs: {}", format_id_report(&report)),
+                                            )
+                                            .with_hint(
+                                                "Run skopos ids (or skopos check --ids --fix) to assign IDs and resolve participant names.",
+                                            ),
+                                        );
+                                    }
+                                    Ok(_) => {}
+                                    Err(_) => {
+                                        // Missing item type is already reported by check(&doc).
+                                    }
+                                }
+                            }
+                            if opts.fmt && !dirty && canonical != raw_text {
+                                problems.push(
+                                    Problem::rule(
+                                        "",
+                                        "formatting",
+                                        "not in canonical key order and layout",
+                                    )
+                                    .with_hint(
+                                        "Run skopos fmt (or skopos check --fmt --fix) to format the file.",
+                                    ),
+                                );
+                            }
+                            if opts.conflicts {
+                                for c in merge::conflicts(&doc) {
+                                    problems.push(
+                                        Problem::rule(
+                                            "",
+                                            "open-conflict",
+                                            format!("open conflict: {c}"),
+                                        )
+                                        .with_hint(
+                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    },
+                },
+            }
             results.push(FileProblems {
                 file: path.display().to_string(),
                 fixed,
@@ -737,7 +1029,7 @@ impl Commands<'_> {
         }
         let with_problems = results.iter().filter(|r| !r.problems.is_empty()).count();
 
-        if json {
+        if opts.json {
             let mut text = serde_json::to_string_pretty(&results).expect("problems serialize");
             text.push('\n');
             self.out(&text);
@@ -786,9 +1078,12 @@ impl Commands<'_> {
         with_problems == 0
     }
 
-    fn fmt(&mut self, files: &[PathBuf], check_only: bool) -> bool {
+    fn fmt(&mut self, inputs: &[PathBuf], check_only: bool) -> bool {
+        let Ok(files) = self.expand_paths(inputs) else {
+            return false;
+        };
         let mut ok = true;
-        for path in files {
+        for path in &files {
             let (format, old_text, doc) = match self.read(path) {
                 Ok(r) => r,
                 Err(problem) => {
@@ -893,9 +1188,12 @@ impl Commands<'_> {
         }
     }
 
-    fn ids(&mut self, files: &[PathBuf], check_only: bool) -> bool {
+    fn ids(&mut self, inputs: &[PathBuf], check_only: bool) -> bool {
+        let Ok(files) = self.expand_paths(inputs) else {
+            return false;
+        };
         let mut ok = true;
-        for path in files {
+        for path in &files {
             let (format, _, mut doc) = match self.read(path) {
                 Ok(r) => r,
                 Err(problem) => {
@@ -917,23 +1215,11 @@ impl Commands<'_> {
             if !report_ids.changed() {
                 continue;
             }
-            let mut changes: Vec<String> = Vec::new();
-            if let Some(ref id) = report_ids.artifact_id {
-                changes.push(format!("/id gets {id}"));
-            }
-            for a in &report_ids.participants {
-                changes.push(format!("/participants/{} gets {}", a.index, a.id));
-            }
-            if report_ids.participant_refs_changed && report_ids.participants.is_empty() {
-                changes.push("participant references updated".to_string());
-            }
-            for a in &report_ids.assigned {
-                changes.push(format!("/items/{} gets {}", a.index, a.id));
-            }
-            if report_ids.counters_changed {
-                changes.push("id_counters changes".to_string());
-            }
-            self.out(&format!("{}: {}\n", path.display(), changes.join(", ")));
+            self.out(&format!(
+                "{}: {}\n",
+                path.display(),
+                format_id_report(&report_ids)
+            ));
             if check_only {
                 ok = false;
             } else {
@@ -1218,6 +1504,7 @@ impl Commands<'_> {
         files: &[PathBuf],
         context: &[PathBuf],
         out: Option<&Path>,
+        archive: Option<&Path>,
         json: bool,
     ) -> bool {
         let Some(docs) = self.read_all_valid(files) else {
@@ -1260,8 +1547,102 @@ impl Commands<'_> {
                 }
             }
         }
+        let archive_path = archive.map(PathBuf::from).or_else(|| {
+            out.filter(|_| !result.drafts.is_empty())
+                .map(|dir| dir.join("archive.skopos.jsonl.zst"))
+        });
+        if let Some(path) = archive_path {
+            if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+                if let Err(e) = self.host.create_dir_all(parent) {
+                    self.err(&format!(
+                        "{}: cannot make the folder: {e}",
+                        parent.display()
+                    ));
+                    return false;
+                }
+            }
+            let bytes = match search::encode_archive(&docs) {
+                Ok(b) => b,
+                Err(e) => {
+                    self.err(&format!("{}: {e}", path.display()));
+                    return false;
+                }
+            };
+            if !self.write_bytes_file(&path, &bytes) {
+                return false;
+            }
+        }
         if json {
             let mut text = serde_json::to_string_pretty(&result).expect("a compaction serializes");
+            text.push('\n');
+            self.out(&text)
+        } else {
+            self.out(&result.to_text())
+        }
+    }
+
+    fn search(&mut self, query: &str, inputs: &[PathBuf], json: bool) -> bool {
+        let Ok(files) = self.expand_paths_with(inputs, is_skopos_searchable_file) else {
+            return false;
+        };
+        let mut acc = search::Search::new(query);
+        let mut ok = true;
+        for path in &files {
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase);
+            match ext.as_deref() {
+                Some("zst") => {
+                    let bytes = match self.host.read(path) {
+                        Ok(b) => b,
+                        Err(e) => {
+                            self.err(&format!("{}: cannot read the file: {e}", path.display()));
+                            ok = false;
+                            continue;
+                        }
+                    };
+                    if let Err(e) = acc.add_archive(bytes.as_slice()) {
+                        self.err(&format!("{}: {e}", path.display()));
+                        ok = false;
+                    }
+                }
+                Some("jsonl") | Some("ndjson") => {
+                    let bytes = match self.host.read(path) {
+                        Ok(b) => b,
+                        Err(e) => {
+                            self.err(&format!("{}: cannot read the file: {e}", path.display()));
+                            ok = false;
+                            continue;
+                        }
+                    };
+                    if let Err(e) = acc.add_lines(io::BufReader::new(bytes.as_slice())) {
+                        self.err(&format!("{}: {e}", path.display()));
+                        ok = false;
+                    }
+                }
+                _ => match self.read_any(path) {
+                    Ok(doc) => {
+                        if let Err(e) = acc.add_doc(&doc) {
+                            self.err(&format!("{}: {e}", path.display()));
+                            ok = false;
+                        }
+                    }
+                    Err(problems) => {
+                        for p in &problems {
+                            self.report(path, p);
+                        }
+                        ok = false;
+                    }
+                },
+            }
+        }
+        if !ok {
+            return false;
+        }
+        let result = acc.finish();
+        if json {
+            let mut text = serde_json::to_string_pretty(&result).expect("search serializes");
             text.push('\n');
             self.out(&text)
         } else {
@@ -1359,29 +1740,81 @@ impl Commands<'_> {
         Some((doc, format?))
     }
 
-    fn conflicts(&mut self, file: &Path, json: bool) -> bool {
-        let Some(doc) = self.read_valid(file) else {
+    fn conflicts(&mut self, inputs: &[PathBuf], json: bool) -> bool {
+        let single_explicit =
+            inputs.len() == 1 && (!self.host.is_dir(&inputs[0]) || format_of(&inputs[0]).is_ok());
+        let Ok(files) = self.expand_paths(inputs) else {
             return false;
         };
-        let open = merge::conflicts(&doc);
+        if single_explicit {
+            let file = &files[0];
+            let Some(doc) = self.read_valid(file) else {
+                return false;
+            };
+            let open = merge::conflicts(&doc);
+            if json {
+                let mut text = serde_json::to_string_pretty(&open).expect("conflicts serialize");
+                text.push('\n');
+                self.out(&text);
+            } else {
+                let lines: String = open.iter().map(|c| format!("{c}\n")).collect();
+                self.out(&lines);
+                if open.is_empty() {
+                    self.err(&format!("{}: no open conflicts.", file.display()));
+                } else {
+                    self.err(&format!(
+                        "{}: {} open. Accept one item of each pair with skopos resolve, or set status in the file.",
+                        file.display(),
+                        plural(open.len(), "conflict")
+                    ));
+                }
+            }
+            return open.is_empty();
+        }
+
+        let mut ok = true;
+        let mut results = Vec::with_capacity(files.len());
+        let mut total_open = 0usize;
+        for file in &files {
+            let Some(doc) = self.read_valid(file) else {
+                ok = false;
+                continue;
+            };
+            let open = merge::conflicts(&doc);
+            total_open += open.len();
+            results.push(FileConflicts {
+                file: file.display().to_string(),
+                conflicts: open,
+            });
+        }
         if json {
-            let mut text = serde_json::to_string_pretty(&open).expect("conflicts serialize");
+            let mut text = serde_json::to_string_pretty(&results).expect("conflicts serialize");
             text.push('\n');
             self.out(&text);
         } else {
-            let lines: String = open.iter().map(|c| format!("{c}\n")).collect();
+            let mut lines = String::new();
+            for r in &results {
+                for c in &r.conflicts {
+                    lines.push_str(&format!("{}: {c}\n", r.file));
+                }
+            }
             self.out(&lines);
-            if open.is_empty() {
-                self.err(&format!("{}: no open conflicts.", file.display()));
-            } else {
+            if total_open == 0 && ok {
                 self.err(&format!(
-                    "{}: {} open. Accept one item of each pair with skopos resolve, or set status in the file.",
-                    file.display(),
-                    plural(open.len(), "conflict")
+                    "{}: no open conflicts.",
+                    plural(files.len(), "file")
+                ));
+            } else if total_open > 0 {
+                let with_open = results.iter().filter(|r| !r.conflicts.is_empty()).count();
+                self.err(&format!(
+                    "{} open in {} of {}. Accept one item of each pair with skopos resolve, or set status in the file.",
+                    plural(total_open, "conflict"),
+                    with_open,
+                    plural(files.len(), "file")
                 ));
             }
         }
-        open.is_empty()
+        ok && total_open == 0
     }
 
     fn resolve(&mut self, file: &Path, id: &str) -> bool {

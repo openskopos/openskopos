@@ -60,5 +60,5 @@ options:
   runs the same `skopos-core` reference implementation to check, fix, convert,
   diff, render, and merge documents. See [Use OpenSkopos from an agent](../mcp.md).
 
-In the final chapter, Priya integrates `skopos-core` and `@openskopos/core`
-directly into internal tools and web apps.
+In the next chapter, Priya wires `skopos` into CI so broken specs, missing IDs,
+and open conflicts are caught automatically on every pull request.

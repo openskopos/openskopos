@@ -1,5 +1,5 @@
 ---
-schema: https://openskopos.org/schema/artifact/0.2.json
+schema: https://openskopos.org/schema/artifact/0.3.json
 id: pa_7Hk2mQ9xR4tV8wZ1
 version: 2
 kind: intent

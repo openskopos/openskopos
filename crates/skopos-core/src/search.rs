@@ -424,10 +424,11 @@ impl Search {
         }
         // Track the newest non-matching line per artifact only when versions
         // arrive out of order (a higher version seen before a lower version
-        // that matches). Normally archives are sorted oldest-to-newest, so if
-        // we see a higher version first and later match a lower version of the
-        // same artifact, we parse the deferred newest line to refresh status/text.
+        // that matches). Cap total buffered bytes so a huge non-matching
+        // archive never exhausts memory.
+        const MAX_SKIPPED_BYTES: usize = 8 * 1024 * 1024;
         let mut skipped_newest: HashMap<String, (u64, String)> = HashMap::new();
+        let mut skipped_bytes = 0usize;
         let mut line = String::new();
         loop {
             line.clear();
@@ -448,11 +449,17 @@ impl Search {
                     if !self.matched_artifacts.contains(&art) {
                         // Only keep the single highest skipped version for this
                         // artifact in case an older matching version appears later.
+                        let existing_len = skipped_newest.get(&art).map(|(_, s)| s.len());
                         let replace = skipped_newest
                             .get(&art)
                             .is_none_or(|(prev_v, _)| ver > *prev_v);
                         if replace {
-                            skipped_newest.insert(art, (ver, trimmed.to_string()));
+                            let prev_len = existing_len.unwrap_or(0);
+                            let next_bytes = skipped_bytes - prev_len + trimmed.len();
+                            if next_bytes <= MAX_SKIPPED_BYTES {
+                                skipped_bytes = next_bytes;
+                                skipped_newest.insert(art, (ver, trimmed.to_string()));
+                            }
                         }
                         continue;
                     }
@@ -471,6 +478,7 @@ impl Search {
             // so the hit reflects its actual latest status/text/removal state.
             if !had_hit && self.matched_artifacts.contains(&art_id) {
                 if let Some((newer_v, newer_line)) = skipped_newest.remove(&art_id) {
+                    skipped_bytes = skipped_bytes.saturating_sub(newer_line.len());
                     if newer_v > doc_ver {
                         self.documents_parsed += 1;
                         let newer_doc: Doc =
@@ -588,7 +596,7 @@ impl Search {
             .filter_map(|((artifact, item), st)| {
                 let matched_version = st.matched_version?;
                 let matched_source = st.matched_source?;
-                let (art_latest_v, art_latest_src) = self
+                let (art_latest_v, _) = self
                     .artifact_latest
                     .get(&artifact)
                     .copied()
@@ -596,11 +604,11 @@ impl Search {
                 let removed_in_version = (art_latest_v > st.latest_version).then_some(art_latest_v);
                 let matched_in_latest =
                     removed_in_version.is_none() && matched_version == st.latest_version;
-                let source = if removed_in_version.is_some() {
-                    art_latest_src
-                } else {
-                    st.latest_source
-                };
+                // `source` tells where the item itself lives (`st.latest_source`):
+                // an item that was removed before the current version is only
+                // present in the archive, even if its artifact has a newer
+                // current version without it.
+                let source = st.latest_source;
                 Some(Hit {
                     reference: format!("{artifact}@{}#{item}", st.latest_version),
                     artifact,
@@ -721,6 +729,70 @@ fn skip_json_string(bytes: &[u8], quote_pos: usize) -> Option<usize> {
         }
     }
     None
+}
+
+/// Encodes a slice of OpenSkopos documents as a Zstandard-compressed JSON Lines
+/// archive (`.skopos.jsonl.zst`), ordered deterministically by `(id, version)`
+/// with one compact JSON object per line.
+///
+/// The returned bytes are a valid RFC 8878 Zstandard frame readable by
+/// [`search_archive`], [`Search::add_archive`], and standard `zstd` tools.
+pub fn encode_archive(docs: &[Value]) -> Result<Vec<u8>, String> {
+    let mut order: Vec<(&str, u64, usize)> = docs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let id = d.get("id").and_then(Value::as_str).unwrap_or("");
+            let ver = d.get("version").and_then(Value::as_u64).unwrap_or(0);
+            (id, ver, i)
+        })
+        .collect();
+    order.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+
+    let mut jsonl = Vec::new();
+    for (_, _, idx) in order {
+        serde_json::to_writer(&mut jsonl, &docs[idx])
+            .map_err(|e| format!("cannot serialize document for archive: {e}"))?;
+        jsonl.push(b'\n');
+    }
+    Ok(ruzstd::encoding::compress_to_vec(
+        jsonl.as_slice(),
+        ruzstd::encoding::CompressionLevel::Fastest,
+    ))
+}
+
+impl SearchResult {
+    /// Formats search results for people: current hits first, then archive
+    /// hits, marking each hit with `[current]` or `[archive]` and noting when
+    /// the query matched only an older version or a removed item.
+    pub fn to_text(&self) -> String {
+        if self.hits.is_empty() {
+            return "No matches.\n".to_string();
+        }
+        let mut out = String::new();
+        for h in &self.hits {
+            use std::fmt::Write as _;
+            let src = match h.source {
+                Source::Current => "current",
+                Source::Archive => "archive",
+            };
+            let _ = write!(out, "[{src}] {}", h.reference);
+            if !h.status.is_empty() {
+                let _ = write!(out, " ({})", h.status);
+            }
+            if let Some(removed_v) = h.removed_in_version {
+                let _ = write!(
+                    out,
+                    " [matched in v{}, removed in v{}]",
+                    h.matched_version, removed_v
+                );
+            } else if !h.matched_in_latest {
+                let _ = write!(out, " [matched in v{}]", h.matched_version);
+            }
+            let _ = writeln!(out, "  {}", h.text);
+        }
+        out
+    }
 }
 
 /// Search the items of every document in a `.skopos.jsonl.zst` archive for a

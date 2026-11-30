@@ -42,7 +42,9 @@ company building self-serve plan downgrades:
 8. [Handing off to coding agents](08-handing-off-to-agents.md): render views for
    review, export to OpenSpec, Kiro, and Spec Kit, and connect agents via the
    agent skill and MCP server.
-9. [Using the libraries](09-using-the-libraries.md): call `skopos-core` from
+9. [Running skopos in CI](09-running-in-ci.md): enforce validation, formatting,
+   IDs, and conflict checks in GitHub Actions and pre-commit hooks.
+10. [Using the libraries](10-using-the-libraries.md): call `skopos-core` from
    Rust and `@openskopos/core` from JavaScript, TypeScript, and browsers.
 
 If you already know the basics and want a quick lookup, jump to the

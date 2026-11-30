@@ -1,17 +1,19 @@
 # OpenSkopos 0.3
 
-Status: draft. All 0.x versions are unstable, and each new 0.y version can
+Status: published. All 0.x versions are unstable, and each new 0.y version can
 have breaking changes (see [Format versions](#12-format-versions)).
 
-OpenSkopos is a file format for the decisions that a team makes before an AI
-agent builds the work. One document contains typed items, such as goals,
-requirements, constraints, risks and critiques. Each item has a stable ID, for
-example `S1` or `CR3`. People and agents use the ID to refer to the item, for
-example in commits and tickets.
-The ID keeps its meaning in every version of the document.
+OpenSkopos is a file format and a set of tools for the decisions that a team
+makes before work is handed over to an AI agent. The file format captures the
+team's decisions as typed items, such as goals, requirements, constraints,
+risks and critiques. Each item has a stable ID, for example `S1` or `CR3`,
+that keeps its meaning in every version of the document so people and agents
+can cite it in commits and tickets. The tools check documents for consistency
+and trace how decisions change over time.
 
 This specification is for people who write tools that read or write OpenSkopos
-documents, and for people who want to know exactly what a file means.
+documents, and for people who want to know the exact meaning of every field in
+an OpenSkopos document.
 
 - JSON Schema: [`schema/artifact/0.3.json`](../../schema/artifact/0.3.json),
   served at `https://openskopos.org/schema/artifact/0.3.json` after the
@@ -42,7 +44,7 @@ allowed but not required.
 
 | Word | Meaning |
 |---|---|
-| Artifact | One thing that a team works on over time, for example the intent for a feature. It has an artifact ID and one or more versions. |
+| Artifact | One subject or feature that a team documents over time, for example the intent for a feature. It has one artifact ID and one or more versions. |
 | Version | One state of an artifact. Each version is a full document, not a list of changes. |
 | Document | The data of one version, in JSON, YAML or Markdown. |
 | Item | One typed statement in a document, for example a goal or a risk. |
@@ -50,8 +52,8 @@ allowed but not required.
 | Method | The process that made a version, for example a facilitated workshop. |
 | Tool | Software that reads or writes documents. |
 
-The format version (0.2) and the version number of an artifact (1, 2, 3) are
-different numbers. Version 3 of an artifact can use format 0.2.
+The format version (0.3) and the version number of an artifact (1, 2, 3) are
+different numbers. Version 3 of an artifact can use format 0.3.
 
 ## 2. Files and formats
 
@@ -100,8 +102,8 @@ A document is a JSON object. These are its fields:
 
 | Field | Required | Meaning |
 |---|---|---|
-| `$schema` | Yes | The URL of the format version, for example `https://openskopos.org/schema/artifact/0.2.json`. |
-| `id` | Yes | The artifact ID: `pa_` and 16 to 32 letters and digits, for example `pa_7Hk2mQ9xR4tV8wZ1`. All versions of an artifact have the same ID. The ID has no meaning of its own. |
+| `$schema` | Yes | The URL of the format version, for example `https://openskopos.org/schema/artifact/0.3.json`. |
+| `id` | Yes | The artifact ID: `pa_` and 16 to 32 letters and digits, for example `pa_7Hk2mQ9xR4tV8wZ1`. All versions of an artifact have the same ID. The ID is an opaque identifier with no embedded meaning. |
 | `version` | Yes | The version of the artifact. An integer that starts at 1. |
 | `kind` | Yes | The type of document. Lowercase letters, digits and `_`, that starts with a letter. The kind does not change between versions. |
 | `title` | Yes | A short title, 1 to 200 characters. |
@@ -656,7 +658,7 @@ A short example:
 
 ```markdown
 ---
-schema: https://openskopos.org/schema/artifact/0.2.json
+schema: https://openskopos.org/schema/artifact/0.3.json
 id: pa_7Hk2mQ9xR4tV8wZ1
 version: 1
 kind: intent
@@ -781,7 +783,7 @@ writes by hand does not get many errors.
 Front matter and the file:
 
 - The front matter is optional. If a bookkeeping field is not there, the
-  reader adds it: `schema` with the URL of format 0.2, `id` with a new
+  reader adds it: `schema` with the URL of format 0.3, `id` with a new
   artifact ID, `version` with 1, `status` with `draft` and `created_at` with
   the current time.
 - If there is no `kind`, the reader takes it from a file name in capital
@@ -966,11 +968,12 @@ https://openskopos.org/schema/artifact/<format version>.json
 - A published schema file never changes. CI fails if it changes. To make a
   change, the maintainers publish a new file with a new version.
 
-The schema for 0.2 accepts all 0.y URLs in `$schema`, so that a 0.2 tool can
+The schema for 0.3 accepts all 0.y URLs in `$schema`, so that a 0.3 tool can
 read a document of a later 0.y version and report what it does not know.
 
-Format 0.2 has no breaking change from 0.1. A document of format 0.1 is a
-valid document of format 0.2 when its `$schema` is the URL of 0.2.
+Format 0.3 adds the `replaces` parent `rel`, which a 0.2 validator rejects. A
+document of format 0.1 or 0.2 is a valid document of format 0.3 when its
+`$schema` is the URL of 0.3.
 
 ## 13. Conformance
 

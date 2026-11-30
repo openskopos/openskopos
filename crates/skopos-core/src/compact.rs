@@ -996,10 +996,7 @@ fn write_draft(
         Some(prev) => {
             let mut d = prev.clone();
             let o = d.as_object_mut().expect("a document is an object");
-            o.insert(
-                "$schema".into(),
-                Value::String(crate::DRAFT_0_3_SCHEMA_URL.into()),
-            );
+            o.insert("$schema".into(), Value::String(crate::SCHEMA_URL.into()));
             o.insert("version".into(), Value::from(version_of(prev) + 1));
             o.remove("finalized_at");
             o.remove("method");
@@ -1068,11 +1065,11 @@ fn write_draft(
                 .filter(|t| !t.is_empty())
                 .max()
                 .unwrap_or("");
-            // Drafts with `replaces` parents use draft format 0.3; a
-            // synthesized glossary with only `input` parents keeps the
-            // sources' `$schema` (or 0.2).
+            // Drafts with `replaces` parents use format 0.3; a synthesized
+            // glossary with only `input` parents keeps the sources' `$schema`
+            // (or format 0.3).
             let schema_url = if !plan.sources.is_empty() {
-                crate::DRAFT_0_3_SCHEMA_URL
+                crate::SCHEMA_URL
             } else {
                 main.map(|d| s(d, "$schema"))
                     .filter(|x| !x.is_empty())

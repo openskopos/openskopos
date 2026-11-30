@@ -1,6 +1,8 @@
 use ruzstd::encoding::{compress_to_vec, CompressionLevel};
 use serde_json::json;
-use skopos_core::search::{search_all, search_archive, search_lines, Search, Source};
+use skopos_core::search::{
+    encode_archive, search_all, search_archive, search_lines, Search, Source,
+};
 
 fn doc(id: &str, version: u64, items: &str) -> String {
     format!(r#"{{"id":"{id}","version":{version},"kind":"spec","items":[{items}]}}"#)
@@ -232,4 +234,41 @@ fn handles_out_of_order_archive_versions_accurately() {
     assert_eq!(r.hits[0].matched_version, 1);
     assert!(!r.hits[0].matched_in_latest);
     assert_eq!(r.hits[0].removed_in_version, None);
+}
+
+#[test]
+fn encode_archive_and_to_text_round_trip() {
+    let v2 = json!({
+        "id": "pa_0000000000000001",
+        "version": 2,
+        "kind": "spec",
+        "items": [
+            {"id": "D1", "type": "decision", "status": "accepted", "text": "Count seats at plan change."}
+        ]
+    });
+    let v1 = json!({
+        "id": "pa_0000000000000001",
+        "version": 1,
+        "kind": "spec",
+        "items": [
+            {"id": "D1", "type": "decision", "status": "accepted", "text": "Count seats nightly."},
+            {"id": "D2", "type": "decision", "status": "rejected", "text": "Skip nightly audit."}
+        ]
+    });
+    // Pass out of order; encode_archive orders by (id, version).
+    let bytes = encode_archive(&[v2.clone(), v1]).unwrap();
+    let res = search_all(&[v2], [bytes.as_slice()], "nightly").unwrap();
+    let text = res.to_text();
+    assert!(
+        text.contains("[current] pa_0000000000000001@2#D1 (accepted) [matched in v1]"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "[archive] pa_0000000000000001@1#D2 (rejected) [matched in v1, removed in v2]"
+        ),
+        "{text}"
+    );
+    let empty = search_archive(bytes.as_slice(), "absent").unwrap();
+    assert_eq!(empty.to_text(), "No matches.\n");
 }

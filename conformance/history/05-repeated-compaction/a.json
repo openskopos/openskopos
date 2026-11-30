@@ -1,5 +1,5 @@
 {
-  "$schema": "https://openskopos.org/schema/artifact/0.2.json",
+  "$schema": "https://openskopos.org/schema/artifact/0.3.json",
   "id": "pa_a000000000000001",
   "version": 1,
   "kind": "spec",

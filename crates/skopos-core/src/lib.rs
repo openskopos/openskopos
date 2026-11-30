@@ -1,8 +1,9 @@
 //! Read, check and write OpenSkopos documents.
 //!
-//! OpenSkopos is a file format for the decisions that a team makes before an
-//! AI agent builds the work. This crate is the reference implementation of format 0.2.
-//! See the specification in `spec/0.2/README.md` of the repository.
+//! OpenSkopos is a file format and toolset for the decisions that a team makes
+//! before work is handed over to an AI agent. This crate is the reference
+//! implementation of format 0.3. See the specification in `spec/0.3/README.md`
+//! of the repository.
 //!
 //! All functions are pure: they take strings or [`serde_json::Value`] and
 //! return strings or values. The crate reads no files and uses no network, so
@@ -24,7 +25,7 @@
 //!
 //! ```
 //! let text = r#"{
-//!   "$schema": "https://openskopos.org/schema/artifact/0.2.json",
+//!   "$schema": "https://openskopos.org/schema/artifact/0.3.json",
 //!   "id": "pa_7Hk2mQ9xR4tV8wZ1",
 //!   "version": 1,
 //!   "kind": "intent",
@@ -36,7 +37,7 @@
 //! let doc = skopos_core::parse(text, skopos_core::Format::Json).unwrap();
 //! assert!(skopos_core::check(&doc).is_empty());
 //! let yaml = skopos_core::write(&doc, skopos_core::Format::Yaml);
-//! assert!(yaml.starts_with("$schema: https://openskopos.org/schema/artifact/0.2.json\n"));
+//! assert!(yaml.starts_with("$schema: https://openskopos.org/schema/artifact/0.3.json\n"));
 //! ```
 
 use std::fmt;
@@ -66,7 +67,7 @@ pub use ids::{
     assign_ids, assign_ids_with, parse_item_id, parse_participant_id, AssignedId, IdReport,
 };
 pub use rules::check_rules;
-pub use schema::{check_schema, DRAFT_0_3_SCHEMA, DRAFT_0_3_SCHEMA_URL, SCHEMA, SCHEMA_URL};
+pub use schema::{check_schema, SCHEMA, SCHEMA_URL};
 pub use text::{parse, to_json, to_yaml, write, Format};
 
 /// One problem in a document.

@@ -55,13 +55,27 @@ SPEC.md: warning: line 16: FR5 appears twice, so the second item gets a new ID
 
 ### check
 
-`skopos check` finds the problems in one or more documents. It checks each
-document against the JSON Schema and the rules in section 9 of the
+`skopos check` finds the problems in one or more documents or folders. Passing
+a folder walks it recursively for `*.skopos.json`, `*.skopos.yaml`, and
+`*.skopos.yml` files (skipping `.git`, `node_modules`, and `target`). It checks
+each document against the JSON Schema and the rules in section 9 of the
 specification.
 
 ```bash
 skopos check intent.skopos.json spec.skopos.yaml
+skopos check --all decisions/
 ```
+
+Combine optional check flags as needed:
+
+- `--fmt`: fail if a JSON or YAML file is not in canonical key order and layout.
+- `--ids`: fail if a document, participant, or item is missing an ID, has an
+  unresolved participant name, or has a counter below its highest ID.
+- `--conflicts`: fail if any document has open merge or term conflicts.
+- `--all`: enables `--fmt`, `--ids`, and `--conflicts` together (one command for CI).
+- `--fix`: repairs auto-fixable schema/rule problems; combined with `--ids` or
+  `--all` it also assigns missing IDs, and with `--fmt` or `--all` it formats
+  files in place.
 
 The tool writes one line for each problem, and under it a hint that says
 what to do:
@@ -371,7 +385,7 @@ and the one before it. A missing version is a warning, not an error. When a
 second team starts a new artifact with the first one as an `input` parent,
 the first artifact comes first, and an item of the new artifact that
 supersedes an item of the first one shows under its version. Section 8.3 of
-the [specification](../../spec/0.2/README.md) says how the tool reads a
+the [specification](../../spec/0.3/README.md) says how the tool reads a
 history.
 
 With `--since 2`, the tool shows only the versions after version 2. With
@@ -413,7 +427,7 @@ is 1 if no file has the item.
 `skopos merge` merges two documents into one. The team picks one document as
 main. The result is the next version of main, as a draft, with the other
 document as an `input` parent. Section 8.4 of the
-[specification](../../spec/0.2/README.md) describes the merge.
+[specification](../../spec/0.3/README.md) describes the merge.
 
 ```bash
 skopos merge main.skopos.json other.skopos.json --base v1.skopos.json -o merged.skopos.json
@@ -449,12 +463,13 @@ the conflicts, the new IDs and the envelope fields that are different.
 
 ### conflicts and resolve
 
-`skopos conflicts` lists the conflicts of a merged document that are still
-open. The exit code is 1 while a conflict is open, so CI can stop a merge
+`skopos conflicts` lists the open conflicts across one or more documents or
+folders. The exit code is 1 while any conflict is open, so CI can stop a merge
 that is not finished.
 
 ```bash
 skopos conflicts merged.skopos.json
+skopos conflicts decisions/
 ```
 
 ```
@@ -500,9 +515,31 @@ left out: 2 (rejected 1, superseded 1)
   and keeping `derived_from` refs to each source). Two terms with the same name
   and different definitions or detail both stay as `proposed`, linked by a
   `contradicts` ref.
-- The command writes the drafts with `--out`, one `<kind>.skopos.json` each.
-  It does not move or delete files. It stops if the latest version of an
-  artifact is a draft.
+- The command writes the drafts with `--out`, one `<kind>.skopos.json` each,
+  plus `archive.skopos.jsonl.zst` containing all input documents compressed
+  with Zstandard (or pass `--archive FILE` to write the archive to a specific
+  path). It does not move or delete files. It stops if the latest version of
+  an artifact is a draft.
+
+### search
+
+`skopos search` searches current OpenSkopos documents (`.json`, `.yaml`,
+`.yml`, `.md`) and compressed archives (`.skopos.jsonl.zst`, `.jsonl`) for a
+word or phrase, ignoring case.
+
+```bash
+skopos search "seat limit" billing/spec.skopos.json billing/archive.skopos.jsonl.zst
+```
+
+```text
+[current] pa_5Cb8Nw2Rt6Lk9Qm3@1#FR1 (accepted)  Seat limit checks run inside the plan-change transaction.
+[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
+```
+
+Each matching item appears once with its newest known version. Current hits
+appear first (`[current]`), followed by archive-only hits (`[archive]`). When
+a query matched only an older version or a removed item, the output notes the
+matched version. Pass `--json` for structured output.
 
 ### render
 

@@ -55,14 +55,15 @@ docs/guide/05-tracking-history.md|guide/tracking-history|5. Tracking history|5. 
 docs/guide/06-working-in-parallel.md|guide/working-in-parallel|6. Working in parallel|6. Working in parallel · Guide|Merge parallel specs with skopos merge, resolve conflicts with conflicts and resolve, and share vocabulary in a glossary.
 docs/guide/07-keeping-an-area-clean.md|guide/keeping-an-area-clean|7. Keeping an area clean|7. Keeping an area clean · Guide|Compact accumulated versions and parallel documents into clean current drafts while keeping history traceable and archives searchable.
 docs/guide/08-handing-off-to-agents.md|guide/handing-off-to-agents|8. Handing off to agents|8. Handing off to coding agents · Guide|Render specs for review, export to OpenSpec, Kiro, and Spec Kit, and connect coding agents with SKILL.md and the MCP server.
-docs/guide/09-using-the-libraries.md|guide/using-the-libraries|9. Using the libraries|9. Using the libraries · Guide|Use skopos-core in Rust and @openskopos/core in Node, TypeScript, and browsers.
+docs/guide/09-running-in-ci.md|guide/running-in-ci|9. Running skopos in CI|9. Running skopos in CI · Guide|Run skopos check, fmt, ids, and conflicts in GitHub Actions and pre-commit hooks to keep team specs valid.
+docs/guide/10-using-the-libraries.md|guide/using-the-libraries|10. Using the libraries|10. Using the libraries · Guide|Use skopos-core in Rust and @openskopos/core in Node, TypeScript, and browsers.
 '
 
 # Each line: the Markdown file, the folder on the site, the page title,
 # "toc" if the page gets a table of contents (the specification has its own),
 # and the description for search engines (can be empty).
 pages="
-spec/0.3/README.md|spec/0.3|Specification 0.3||The OpenSkopos specification 0.3: the file format for the decisions that a team makes before an AI agent builds the work.
+spec/0.3/README.md|spec/0.3|Specification 0.3||The OpenSkopos specification 0.3: the file format and rules for the decisions that a team makes before work is handed over to an AI agent.
 spec/0.2/README.md|spec/0.2|Specification 0.2||The OpenSkopos specification 0.2: the file format for the decisions that a team makes before an AI agent builds the work.
 spec/0.1/README.md|spec/0.1|Specification 0.1||The OpenSkopos specification 0.1: the file format for the decisions that a team makes before an AI agent builds the work.
 RELEASES.md|changelog|Changelog||What each OpenSkopos release added, changed and removed: the format, the skopos command line tool, the Rust crates and the npm packages.
@@ -254,7 +255,7 @@ pages_in() {
 {
   echo "# OpenSkopos"
   echo
-  echo "> OpenSkopos is an open, vendor-neutral file format for the decisions that a team makes before an AI agent builds the work: goals, requirements, constraints, assumptions, risks, open questions and decisions, each with a stable ID. The skopos command line tool and the skopos-core library check, convert, compare, merge and render documents, and export them to OpenSpec, GitHub Spec Kit and Kiro."
+  echo "> OpenSkopos is an open, vendor-neutral file format and toolset for the decisions that a team makes before work is handed over to an AI agent. The format captures goals, requirements, constraints, assumptions, risks, open questions and decisions, each with a stable ID. The skopos command line tool and the skopos-core library check consistency, trace history, compact and search archives, render documents, and export them to OpenSpec, GitHub Spec Kit and Kiro."
   echo
   echo "The current version is $format. The tools read and write format $format. A document names its format version in \`\$schema\`, for example \`$site/schema/artifact/$format.json\`. Files end in \`.skopos.json\`, \`.skopos.yaml\` or \`.skopos.md\`. Everything is under the Apache License 2.0."
   echo

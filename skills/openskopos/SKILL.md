@@ -6,10 +6,12 @@ license: Apache-2.0
 
 # OpenSkopos
 
-OpenSkopos is a file format for the decisions that a team makes before an AI
-agent builds the work. A document has typed items. Each item has a stable ID,
-such as `FR3`, that people, commits and agents cite. The full specification is
-at https://openskopos.org/spec/0.2/index.md. This skill covers format 0.2.
+OpenSkopos is a file format and toolset for the decisions that a team makes
+before work is handed over to an AI agent. The file format captures typed
+items, each with a stable ID such as `FR3` that people, commits and agents
+cite, while the tools handle consistency and traceability. The full
+specification is at https://openskopos.org/spec/0.3/index.md. This skill covers
+format 0.3.
 
 ## Rules
 
@@ -371,4 +373,4 @@ https://openskopos.org/tools/ runs the same checks in the browser:
 Validate (check, see problems, convert), Author (write a document), Compare,
 History, Merge (two drafts and their conflicts) and Agent file (one Markdown
 file for an agent, or an export). The JSON Schema is at
-https://openskopos.org/schema/artifact/0.2.json for editors.
+https://openskopos.org/schema/artifact/0.3.json for editors.

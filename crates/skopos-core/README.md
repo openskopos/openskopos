@@ -1,7 +1,7 @@
 # skopos-core
 
 `skopos-core` is the reference implementation of the
-[OpenSkopos](https://github.com/openskopos/openskopos) format 0.2 in Rust. It
+[OpenSkopos](https://github.com/openskopos/openskopos) format 0.3 in Rust. It
 reads, checks and writes documents.
 
 All functions are pure. Their inputs are strings or `serde_json::Value`
@@ -22,7 +22,7 @@ does not use the network. It builds for `wasm32-unknown-unknown`.
 | `history::history(&[Value]) -> History` | Reads documents from one or more artifacts, in any order, as one history: the chain of versions of each artifact, what each version changed, and the steps and state of each item (`in force`, `proposed`, `rejected`, `superseded`, `carried`, or `dropped`). A missing version produces a warning. See section 8.3 of the specification. `History::to_text` and `History::trace_text` format it for people. |
 | `merge::merge(&Value, &Value, &Options) -> Result<Merge, Problem>` | Merges two documents into the next version of the first one (main), with the other as an input parent. The options are a `base` (the common earlier version), confirmed `pairs` and `now`. A conflict keeps both items as `proposed`, with a `contradicts` ref. See section 8.4 of the specification. `merge::conflicts` lists the open conflicts of a merged document, and `merge::resolve` accepts one item of a pair and rejects the other. |
 | `compact::compact(&[Value], &Options, &mut dyn FnMut() -> String) -> Result<Compaction, Problem>` | Folds every version of the artifacts of one area into drafts of their current state: one per kind, plus a glossary draft for terms. Options accept `now`, read-only `context` documents from other areas for cross-area supersession, and optional `titles` for new artifacts. The closure provides the ID of each new artifact. Returns the drafts, unchanged kinds, items left out and why, and term conflicts. `Compaction::to_text` writes it for people. |
-| `search::Search` / `search::search_all` / `search::search_archive` | Searches current documents and `.skopos.jsonl.zst` archives as a stream, with a pure-Rust Zstandard decoder. Each matching item appears once with its newest known version, whether it lives in `current` or `archive`, and whether the match came from the latest version or an older one. |
+| `search::Search` / `search::search_all` / `search::search_archive` / `search::encode_archive` | Encodes `.skopos.jsonl.zst` archives and searches current documents and archives as a stream, with a pure-Rust Zstandard codec. Each matching item appears once with its newest known version, whether it lives in `current` or `archive`, and whether the match came from the latest version or an older one. `SearchResult::to_text` formats it for people. |
 | `words::word_diff(&str, &str) -> Vec<Span>` | Compares two texts word by word. Each `Span` has an `op` (`same`, `del` or `ins`) and its `text`. `diff` gives these spans for the texts of changed items (`text_spans`, `field_spans`), and `merge` for each conflict (`text_spans`, with `base_text` in a merge with a base). |
 | `render::html(&Value, &HtmlOptions) -> String` | Renders a document as semantic HTML with `sk-` class names: a full page with the default stylesheet `render::STYLESHEET`, or only the document element. With `previous`, it marks what changed since an earlier version. See [docs/render.md](../../docs/render.md). |
 | `render::terminal(&Value, &TerminalOptions) -> String` | Renders a document as text for a terminal, with or without colors. |
@@ -134,8 +134,8 @@ configuration.
 
 ## The schema
 
-The crate contains a copy of `schema/artifact/0.2.json` in
-`schema/0.2.json`, so the published crate includes the schema. A test makes sure
+The crate contains a copy of `schema/artifact/0.3.json` in
+`schema/0.3.json`, so the published crate includes the schema. A test makes sure
 that the two files are the same. If you change the schema, copy it again.
 
 ## License

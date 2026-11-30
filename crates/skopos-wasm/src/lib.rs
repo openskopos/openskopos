@@ -165,6 +165,8 @@ export interface AssignIdsResult {
   artifact_id?: string;
   /** New participant IDs (`P1`, `P2`, ...), in the order of `participants`. */
   participants: AssignedId[];
+  /** True if any participant names were resolved to `P<n>` IDs. */
+  participant_refs_changed: boolean;
   assigned: AssignedId[];
   counters_changed: boolean;
 }
@@ -512,6 +514,7 @@ export interface RenderTerminalOptions {
 export interface CliHost {
   readFile(path: string): Uint8Array;
   writeFile(path: string, text: string): void;
+  writeBytes?(path: string, bytes: Uint8Array): void;
   exists(path: string): boolean;
   isDir(path: string): boolean;
   readDir(path: string): string[];
@@ -604,6 +607,7 @@ struct AssignIdsResult<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     artifact_id: Option<&'a str>,
     participants: &'a [AssignedId],
+    participant_refs_changed: bool,
     assigned: &'a [AssignedId],
     counters_changed: bool,
 }
@@ -773,6 +777,7 @@ pub fn assign_ids(
             doc: &doc,
             artifact_id: report.artifact_id.as_deref(),
             participants: &report.participants,
+            participant_refs_changed: report.participant_refs_changed,
             assigned: &report.assigned,
             counters_changed: report.counters_changed,
         })),
@@ -796,13 +801,13 @@ pub fn parse_item_id(id: &str) -> JsValue {
     }
 }
 
-/// The JSON Schema of format 0.2, as text.
+/// The JSON Schema of format 0.3, as text.
 #[wasm_bindgen]
 pub fn schema() -> String {
     skopos_core::SCHEMA.to_string()
 }
 
-/// The URL of the JSON Schema of format 0.2.
+/// The URL of the JSON Schema of format 0.3.
 #[wasm_bindgen(js_name = schemaUrl)]
 pub fn schema_url() -> String {
     skopos_core::SCHEMA_URL.to_string()
@@ -1223,6 +1228,8 @@ extern "C" {
     fn read_file(this: &CliHost, path: &str) -> Result<Uint8Array, JsValue>;
     #[wasm_bindgen(method, catch, js_name = writeFile)]
     fn write_file(this: &CliHost, path: &str, text: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(method, catch, js_name = writeBytes)]
+    fn write_bytes(this: &CliHost, path: &str, bytes: &Uint8Array) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch)]
     fn exists(this: &CliHost, path: &str) -> Result<bool, JsValue>;
     #[wasm_bindgen(method, catch, js_name = isDir)]
@@ -1335,6 +1342,22 @@ impl skopos::Host for JsHost {
     fn write(&mut self, path: &Path, text: &str) -> io::Result<()> {
         self.js
             .write_file(&path_str(path), text)
+            .map_err(|e| self.error(e))
+    }
+
+    fn write_bytes(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let has = Reflect::get(&self.js, &JsValue::from_str("writeBytes"))
+            .ok()
+            .is_some_and(|v| v.is_function());
+        if !has {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "CliHost.writeBytes is not implemented",
+            ));
+        }
+        let arr = Uint8Array::from(bytes);
+        self.js
+            .write_bytes(&path_str(path), &arr)
             .map_err(|e| self.error(e))
     }
 
@@ -1483,25 +1506,42 @@ pub fn search_archive(bytes: &[u8], query: &str) -> Result<JsValue, JsValue> {
         .map_err(|e| type_error(&e))
 }
 
-/// Searches current documents and zero or more `.skopos.jsonl.zst` archives
-/// together, highlighting which hits are `current` and which live only in
-/// `archive`.
-#[wasm_bindgen(unchecked_return_type = "SearchResult")]
-pub fn search(
+/// Searches a `.skopos.jsonl.zst` archive and returns human-readable text.
+#[wasm_bindgen(js_name = searchArchiveText)]
+pub fn search_archive_text(bytes: &[u8], query: &str) -> Result<String, JsValue> {
+    skopos_core::search::search_archive(bytes, query)
+        .map(|r| r.to_text())
+        .map_err(|e| type_error(&e))
+}
+
+/// Encodes a list of documents as a `.skopos.jsonl.zst` archive.
+#[wasm_bindgen(js_name = encodeArchive)]
+pub fn encode_archive(
     #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
-    #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] archives: JsValue,
-    query: &str,
-) -> Result<JsValue, JsValue> {
+) -> Result<Uint8Array, JsValue> {
     let docs = from_js(&docs, "docs")?;
+    let docs = docs
+        .as_array()
+        .ok_or_else(|| type_error("docs must be a list of documents"))?;
+    let bytes = skopos_core::search::encode_archive(docs).map_err(|e| type_error(&e))?;
+    Ok(Uint8Array::from(bytes.as_slice()))
+}
+
+fn run_search(
+    docs: &JsValue,
+    archives: &JsValue,
+    query: &str,
+) -> Result<skopos_core::search::SearchResult, JsValue> {
+    let docs = from_js(docs, "docs")?;
     let docs = docs
         .as_array()
         .ok_or_else(|| type_error("docs must be a list of documents"))?;
     let mut s = skopos_core::search::Search::new(query);
     if !archives.is_undefined() && !archives.is_null() {
-        if !Array::is_array(&archives) {
+        if !Array::is_array(archives) {
             return Err(type_error("archives must be a list of Uint8Array values"));
         }
-        let list = Array::from(&archives);
+        let list = Array::from(archives);
         for item in list.iter() {
             if !item.is_instance_of::<Uint8Array>() {
                 return Err(type_error("each archive must be a Uint8Array"));
@@ -1512,5 +1552,28 @@ pub fn search(
         }
     }
     s.add_docs(docs).map_err(|e| type_error(&e))?;
-    Ok(to_js(&s.finish()))
+    Ok(s.finish())
+}
+
+/// Searches current documents and zero or more `.skopos.jsonl.zst` archives
+/// together, highlighting which hits are `current` and which live only in
+/// `archive`.
+#[wasm_bindgen(unchecked_return_type = "SearchResult")]
+pub fn search(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] archives: JsValue,
+    query: &str,
+) -> Result<JsValue, JsValue> {
+    Ok(to_js(&run_search(&docs, &archives, query)?))
+}
+
+/// Searches current documents and zero or more `.skopos.jsonl.zst` archives
+/// and returns human-readable text.
+#[wasm_bindgen(js_name = searchText)]
+pub fn search_text(
+    #[wasm_bindgen(unchecked_param_type = "Document[]")] docs: JsValue,
+    #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] archives: JsValue,
+    query: &str,
+) -> Result<String, JsValue> {
+    Ok(run_search(&docs, &archives, query)?.to_text())
 }

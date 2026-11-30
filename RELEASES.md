@@ -10,6 +10,51 @@ Each version has the sections Added, Changed and Removed. A section with
 nothing in it is left out. A fix release, such as 0.2.1, adds its changes to
 the section of its version.
 
+## 0.3
+
+The tools read and write format 0.3. They still read documents of formats 0.1
+and 0.2.
+
+### Added
+
+- Format 0.3. It adds the `replaces` parent `rel` for compaction and merge,
+  the `carried` item state in section 8.3 (reading a history), backward
+  supersession tracking along `derived_from` chains, and conformance cases for
+  compacted histories in the [specification](spec/0.3/README.md).
+- `skopos compact` folds accumulated versions and parallel artifacts in an
+  area into one draft per kind plus a glossary for shared terms, and writes a
+  Zstandard-compressed archive (`archive.skopos.jsonl.zst`, or `--archive`).
+  It preserves traceability with `replaces` parents and `derived_from` refs,
+  rewrites cross-artifact refs, deduplicates terms, and supports `--context`
+  for supersessions from other areas.
+- `skopos search` searches current documents (JSON, YAML, Markdown) and
+  compressed `.skopos.jsonl.zst` archives together, tagging each hit
+  `[current]` or `[archive]` and noting stale or removed matches.
+- `skopos-core` has the new modules `compact` and `search` (including
+  `encode_archive` and `SearchResult::to_text`). `@openskopos/core` has the
+  new functions `compact`, `compactText`, `encodeArchive`, `search`,
+  `searchText`, `searchArchive`, and `searchArchiveText`.
+- The [OpenSkopos Guide](docs/guide/README.md) on the site walks through the
+  format and tools step by step.
+
+### Changed
+
+- The tools write the `$schema` URL of format 0.3 in new documents.
+- `skopos check` accepts folders recursively (skipping `.git`, `node_modules`,
+  and `target`) and composable flags `--fmt`, `--ids`, `--conflicts`, and
+  `--all` (and `--fix` applies ID and formatting fixes too). `skopos fmt`,
+  `skopos ids`, `skopos conflicts`, and `skopos search` also accept folders,
+  and `skopos conflicts` accepts multiple files.
+- `skopos ids` also assigns a missing document `id` (reusing
+  `previous_version.artifact` when present), assigns sequential `P1`, `P2`, ...
+  IDs to participants, and resolves unambiguous participant names in
+  `decider`, `owner`, `approver`, `proposed_by`, `decided_by`,
+  `resolution.decided_by`, and `evidence[].speaker`.
+- `skopos history` orders artifact chains in linear time with Kahn's algorithm.
+- `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
+  `history::ItemState` has the new variant `Carried`, and `IdReport` has the
+  new fields `artifact_id`, `participants`, and `participant_refs`.
+
 ## 0.2
 
 The tools read and write format 0.2. They still read documents of format 0.1.

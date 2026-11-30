@@ -99,12 +99,27 @@ skopos compact billing/*.skopos.json \
 
 ## Search current files and compressed archives
 
-When older versions are stored in compressed `.skopos.jsonl.zst` archive files
-(JSON Lines compressed with Zstandard), `skopos-core` and `@openskopos/core`
-read both current documents and archives together as a stream. Each search hit
-shows whether its newest known version lives in `current` or `archive`, and
-flags hits that matched only an older version before the item changed or was
-removed.
+With `--out compacted`, `skopos compact` writes each draft alongside
+`compacted/archive.skopos.jsonl.zst`, a Zstandard-compressed JSON Lines archive
+of all compacted input versions (or pass `--archive PATH` to pick a custom
+archive path).
+
+Devon and coding agents can search current documents and compressed archives
+together in one command:
+
+```bash
+skopos search "warning banner" billing/spec.skopos.json billing/archive.skopos.jsonl.zst
+```
+
+```text
+[current] pa_5Cb8Nw2Rt6Lk9Qm3@1#FR3 (accepted)  A plan change that leaves too many seats is blocked.
+[archive] pa_4Hs8Lm2Qx6Vr9Tc3@2#FR1 (accepted) [matched in v2, removed in v3]  A plan change that leaves too many seats shows a warning.
+```
+
+Each hit shows whether its newest known version lives in `[current]` or
+`[archive]`, and flags hits that matched only an older version before the item
+changed or was removed. Pass `--json` for structured output. The same streaming
+search is available in `skopos-core` and `@openskopos/core`.
 
 Read [Compaction](../compaction.md) for the full set of diagrams, rules, and
 edge cases.

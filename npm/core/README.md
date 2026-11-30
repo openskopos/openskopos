@@ -106,18 +106,21 @@ worker.
 | `trace(docs, reference)` | Returns the history of one item, from a reference string such as `pa_2Xc5Rv8Tn1Mb4Kz7#FR2`. `traceText(docs, reference)` returns it as text, with the items that replace it and why. |
 | `merge(main, other, options?)` | Merges two documents into the next version of main. The options are `base`, `pairs` (a list of `[mainId, otherId]`) and `now`. Returns `{ doc, pairs, conflicts, renamed, envelope }`. Without `base` or `pairs`, items of the same type with similar text pair, and `pairs` returns them for people to confirm. `mergeText(main, other, options?)` returns the summary as text. |
 | `conflicts(doc)` | Lists the open conflicts of a merged document: `{ main, other, fields }`. `resolve(doc, id)` accepts the item and rejects the other item of its pair, and returns `{ doc, accepted, rejected }`. |
+| `compact(docs, options?)` | Folds every version of the artifacts of one area into drafts of their current state plus a glossary draft for terms. Options accept `now`, `context`, and `titles`. `compactText(docs, options?)` returns the report as text. |
+| `encodeArchive(docs)` | Encodes a list of documents as a `.skopos.jsonl.zst` archive (`Uint8Array`). |
+| `search(docs, archives, query)` | Searches current documents and `.skopos.jsonl.zst` archives (`Uint8Array[]`) together, tagging each hit `current` or `archive`. `searchText(docs, archives, query)` returns it as text. `searchArchive(bytes, query)` and `searchArchiveText(bytes, query)` search a single archive. |
 | `wordDiff(old, new)` | Compares two texts word by word. Returns a list of `{ op, text }`, where `op` is `"same"`, `"del"` or `"ins"`. Each changed item of `diff` has the same list for its text as `text_spans`, and for its other text fields in `field_spans`. Each conflict of `merge` has `text_spans` from main's text to the other's text, and `base_text` in a merge with a base. |
 | `renderHtml(doc, options?)` | Renders a document as HTML. The options are `previous` (an earlier version, to mark what changed), `fragment` (only the `<article class="sk-doc">` element), `style` (default `true`) and `css`. Each item element has its ID as `id` and `data-id`. See [docs/render.md](https://github.com/openskopos/openskopos/blob/main/docs/render.md). |
 | `stylesheet()` | Returns the default CSS of `renderHtml`. Every color and font is a `--sk-*` custom property. |
 | `renderTerminal(doc, options?)` | Renders a document as text for a terminal. The options are `previous`, `color` (default `false`) and `width` (default 80). |
 | `newArtifactId()` | Returns a new random artifact ID, for example `pa_7Hk2mQ9xR4tV8wZ1`. |
-| `schema()`, `schemaUrl()` | Return the JSON Schema of format 0.2 as text, and its URL. |
+| `schema()`, `schemaUrl()` | Return the JSON Schema of format 0.3 as text, and its URL. |
 | `rules()` | Returns the names of the four rules in section 9. |
 | `version()` | Returns the version of the package. |
 | `runCli(args, host)` | Operates the `skopos` command line tool. The package `@openskopos/cli` uses this function. |
 
 The TypeScript types are in the package. For the format, see the
-[specification](https://github.com/openskopos/openskopos/blob/main/spec/0.2/README.md).
+[specification](https://github.com/openskopos/openskopos/blob/main/spec/0.3/README.md).
 
 ## License
 

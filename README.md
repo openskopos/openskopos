@@ -7,22 +7,24 @@
 
 # OpenSkopos
 
-OpenSkopos is an open format for the decisions that a team makes before an AI
-agent builds the work. A document contains typed items: goals, success signals,
-requirements, stories, constraints, assumptions, non-goals, risks, open
-questions, decisions, terms and critiques. Each item has a stable ID such as
-`S1` or `CR3`. The ID stays the same in every version of the document, so
-people, commits, tickets and agents can refer to it.
+OpenSkopos is an open file format and toolset for the decisions that a team
+makes before work is handed over to an AI agent. The file format captures the
+team's decisions as typed items: goals, success signals, requirements, stories,
+constraints, assumptions, non-goals, risks, open questions, decisions, terms
+and critiques. Each item has a stable ID such as `S1` or `CR3` that stays the
+same in every version of the document, so people, commits, tickets and agents
+can refer to it. The tools check consistency and trace how decisions change
+over time.
 
 *Skopos* is Greek for aim or purpose.
 
 ## Status
 
-Version 0.2 is published. All 0.x versions are unstable, and each new 0.y
+Version 0.3 is published. All 0.x versions are unstable, and each new 0.y
 version can have breaking changes.
 
-- [Specification 0.2](spec/0.2/README.md)
-- [JSON Schema 0.2](schema/artifact/0.2.json)
+- [Specification 0.3](spec/0.3/README.md)
+- [JSON Schema 0.3](schema/artifact/0.3.json)
 - [Conformance cases](conformance/README.md)
 - [Changelog](spec/CHANGELOG.md)
 - [Documentation](docs/README.md), also on [openskopos.org](https://openskopos.org)
@@ -46,11 +48,12 @@ edited by hand and read back.
 
 ## Tools
 
-The `skopos` command line tool checks, formats and converts documents in
-JSON, YAML and Markdown, and gives IDs to new items. It also reads an edited
-Markdown file back into the next version of a document. It compares two
-versions item by item, and exports a document to OpenSpec, Kiro or Spec Kit
-(see [docs/exporters.md](docs/exporters.md)). To install it with Homebrew on
+The `skopos` command line tool checks, formats, and converts documents in
+JSON, YAML and Markdown, assigns missing IDs, and imports edited Markdown files
+into the next version of a document. It compares versions, traces history,
+merges parallel drafts, compacts accumulated versions, renders readable views,
+and exports documents to OpenSpec, Kiro or Spec Kit (see
+[docs/exporters.md](docs/exporters.md)). To install it with Homebrew on
 macOS or Linux, run this command:
 
 ```bash

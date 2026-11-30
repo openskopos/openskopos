@@ -224,7 +224,7 @@ fn fmt_writes_the_canonical_layout() {
     let file = dir.join("doc.skopos.json");
     fs::write(
         &file,
-        r#"{"items":[],"title":"Short","kind":"intent","version":1,"id":"pa_7Hk2mQ9xR4tV8wZ1","status":"draft","created_at":"2026-11-05T09:00:00Z","$schema":"https://openskopos.org/schema/artifact/0.2.json"}"#,
+        r#"{"items":[],"title":"Short","kind":"intent","version":1,"id":"pa_7Hk2mQ9xR4tV8wZ1","status":"draft","created_at":"2026-11-05T09:00:00Z","$schema":"https://openskopos.org/schema/artifact/0.3.json"}"#,
     )
     .unwrap();
     let path = file.to_str().unwrap();
@@ -236,7 +236,7 @@ fn fmt_writes_the_canonical_layout() {
     let text = fs::read_to_string(&file).unwrap();
     assert!(
         text.starts_with(
-            "{\n  \"$schema\": \"https://openskopos.org/schema/artifact/0.2.json\",\n  \"id\": "
+            "{\n  \"$schema\": \"https://openskopos.org/schema/artifact/0.3.json\",\n  \"id\": "
         ),
         "{text}"
     );
@@ -253,7 +253,7 @@ fn ids_gives_new_items_ids_from_the_counters() {
     let file = dir.join("intent.skopos.yaml");
     fs::write(
         &file,
-        "$schema: https://openskopos.org/schema/artifact/0.2.json\n\
+        "$schema: https://openskopos.org/schema/artifact/0.3.json\n\
          id: pa_7Hk2mQ9xR4tV8wZ1\nversion: 1\nkind: intent\ntitle: Downgrades\nstatus: draft\n\
          id_counters:\n  G: 3\n\
          items:\n\
@@ -1088,6 +1088,53 @@ fn compact_writes_valid_drafts() {
             .to_string();
         assert!(skopos(&["check", &path]).status.success(), "{kind} draft");
     }
+    let archive = dir.join("archive.skopos.jsonl.zst");
+    assert!(
+        archive.is_file(),
+        "compact --out writes archive.skopos.jsonl.zst"
+    );
+
+    // Search the compacted spec alongside the zstd archive: current items show
+    // as [current], archived-only items show as [archive].
+    let spec_draft = dir.join("spec.skopos.json").display().to_string();
+    let archive_str = archive.display().to_string();
+    let search_out = skopos(&["search", "count", &spec_draft, &archive_str]);
+    assert!(
+        search_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&search_out.stderr)
+    );
+    let search_text = String::from_utf8_lossy(&search_out.stdout);
+    assert!(search_text.contains("[current] "), "{search_text}");
+    assert!(search_text.contains("[archive] "), "{search_text}");
+
+    // Search JSON output matches SearchResult shape.
+    let search_json = stdout_json(&skopos(&["search", "--json", "nightly", &archive_str]));
+    assert!(
+        !search_json["hits"].as_array().unwrap().is_empty(),
+        "{search_json}"
+    );
+    assert_eq!(search_json["hits"][0]["source"], "archive");
+
+    // Custom --archive path works even without --out.
+    let custom_archive = dir.join("custom/history.skopos.jsonl.zst");
+    let custom_out = skopos(&[
+        "compact",
+        "--archive",
+        &custom_archive.display().to_string(),
+        &case.join("first-team.json").display().to_string(),
+    ]);
+    assert!(
+        custom_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&custom_out.stderr)
+    );
+    assert!(custom_archive.is_file());
+
+    // Search with no matches prints "No matches." and exits 0.
+    let empty_out = skopos(&["search", "zzznomatchzzz", &archive_str]);
+    assert!(empty_out.status.success());
+    assert_eq!(String::from_utf8_lossy(&empty_out.stdout), "No matches.\n");
 
     // Cross-area supersession via --context leaves out the superseded item
     // without folding the context file into the output.
@@ -1107,4 +1154,107 @@ fn compact_writes_valid_drafts() {
     assert_eq!(parsed["drafts"].as_array().unwrap().len(), 1);
     assert_eq!(parsed["drafts"][0]["new_artifact"], false);
     assert_eq!(parsed["left_out"][0]["reason"], "superseded");
+}
+
+#[test]
+fn check_composable_flags_folders_and_multi_file_conflicts() {
+    let dir = temp_dir("check-all");
+    let sub = dir.join("billing");
+    fs::create_dir_all(&sub).unwrap();
+    fs::create_dir_all(dir.join(".git")).unwrap();
+
+    // Non-skopos file and .git/ file must be ignored by folder walks.
+    fs::write(dir.join("notes.json"), "{not valid").unwrap();
+    fs::write(dir.join(".git/ignored.skopos.json"), "{not valid").unwrap();
+
+    // 1. Unformatted file with missing IDs and unresolved participant name.
+    let unformatted = sub.join("intent.skopos.yaml");
+    fs::write(
+        &unformatted,
+        r#"title: Downgrades
+$schema: https://openskopos.org/schema/artifact/0.3.json
+version: 1
+kind: intent
+status: draft
+participants:
+- name: Mateo
+  kind: human
+decider: Mateo
+items:
+- type: goal
+  text: Keep seats safe.
+  status: accepted
+created_at: "2026-11-30T09:00:00Z"
+"#,
+    )
+    .unwrap();
+
+    // 2. Valid merged file with an open conflict.
+    let conflicted = sub.join("merged.skopos.json");
+    fs::copy(
+        conformance().join("merge/02-edit-edit/expected.json"),
+        &conflicted,
+    )
+    .unwrap();
+
+    // `skopos check --all <dir>` catches missing IDs, formatting, and open conflicts in one pass.
+    let out = skopos(&["check", "--all", dir.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("[ids]"), "{text}");
+    assert!(text.contains("[formatting]"), "{text}");
+    assert!(text.contains("[open-conflict]"), "{text}");
+
+    // `skopos conflicts <dir>` scans the folder without needing a shell loop.
+    let conf_out = skopos(&["conflicts", dir.to_str().unwrap()]);
+    assert_eq!(conf_out.status.code(), Some(1));
+    let conf_text = String::from_utf8_lossy(&conf_out.stdout);
+    assert!(
+        conf_text.contains("merged.skopos.json: FR1 or FR3: text"),
+        "{conf_text}"
+    );
+
+    // `skopos check --fmt --ids --fix <dir>` fixes IDs and formats in one pass.
+    let fix_out = skopos(&["check", "--fmt", "--ids", "--fix", dir.to_str().unwrap()]);
+    assert!(
+        fix_out.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&fix_out.stdout),
+        String::from_utf8_lossy(&fix_out.stderr)
+    );
+
+    // Formatting and IDs are now clean, while `--all` still flags the open conflict.
+    assert!(skopos(&["check", "--fmt", "--ids", dir.to_str().unwrap()])
+        .status
+        .success());
+    assert_eq!(
+        skopos(&["check", "--all", dir.to_str().unwrap()])
+            .status
+            .code(),
+        Some(1)
+    );
+
+    // Resolve the conflict, then `skopos check --all <dir>` passes cleanly.
+    assert!(skopos(&["resolve", conflicted.to_str().unwrap(), "FR1"])
+        .status
+        .success());
+    let clean = skopos(&["check", "--all", dir.to_str().unwrap()]);
+    assert!(
+        clean.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&clean.stdout),
+        String::from_utf8_lossy(&clean.stderr)
+    );
+    assert!(skopos(&["conflicts", dir.to_str().unwrap()])
+        .status
+        .success());
+
+    // `skopos search <query> <dir>` recursively finds the `.skopos.*` files too.
+    let search_out = skopos(&["search", "seats", dir.to_str().unwrap()]);
+    assert!(search_out.status.success());
+    assert!(
+        String::from_utf8_lossy(&search_out.stdout).contains("[current] "),
+        "{}",
+        String::from_utf8_lossy(&search_out.stdout)
+    );
 }
