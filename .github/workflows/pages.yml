@@ -5,6 +5,12 @@ name: Deploy site
 # by pushing the tag schema-<version>, for example schema-0.1. Each deploy
 # serves every tagged schema file exactly as it was at its tag, so later
 # changes on main never change a published file.
+#
+# After the deploy, the indexnow job tells Bing and the other IndexNow search
+# engines (https://www.indexnow.org) which pages changed: the pages in
+# sitemap.xml whose source changed on the day of the deployed commit, or every
+# page when the workflow is run by hand. The key file is
+# site/<INDEXNOW_KEY>.txt. Google does not use IndexNow; it reads the sitemap.
 
 on:
   push:
@@ -34,9 +40,14 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  INDEXNOW_KEY: d42dc8185ea8d470ea33a061b33b3807
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      indexnow-urls: ${{ steps.indexnow.outputs.urls }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,6 +79,19 @@ jobs:
             git show "$tag:schema/artifact/$version.json" > "_site/schema/artifact/$version.json"
             echo "Published schema $version from tag $tag"
           done
+      - name: List the changed pages for IndexNow
+        id: indexnow
+        run: |
+          test "$(cat "_site/$INDEXNOW_KEY.txt")" = "$INDEXNOW_KEY"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            pattern='<loc>'
+          else
+            # The sitemap dates come from git log %cs, like this one.
+            pattern="<lastmod>$(git log -1 --format=%cs)</lastmod>"
+          fi
+          urls=$(grep -F -- "$pattern" _site/sitemap.xml | sed -n 's|.*<loc>\([^<]*\)</loc>.*|\1|p' | jq -Rnc '[inputs]')
+          echo "IndexNow URLs: $urls"
+          echo "urls=$urls" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -84,3 +108,17 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  indexnow:
+    needs: [build, deploy]
+    if: needs.build.outputs.indexnow-urls != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell Bing and the other IndexNow engines about the changed pages
+        run: |
+          jq -n --argjson urls "$URLS" --arg key "$INDEXNOW_KEY" \
+            '{host: "openskopos.org", key: $key, keyLocation: "https://openskopos.org/\($key).txt", urlList: $urls}' |
+            curl --proto '=https' --tlsv1.2 -sS --fail-with-body -w 'HTTP %{http_code}\n' \
+              -H 'Content-Type: application/json; charset=utf-8' --data @- https://api.indexnow.org/indexnow
+        env:
+          URLS: ${{ needs.build.outputs.indexnow-urls }}
