@@ -3,9 +3,13 @@
 # of the repository. It needs pandoc 3.11 or later, and Node 20 or later for
 # the tools at /tools/.
 #
-# Besides the HTML pages, it writes a Markdown copy of each page made from
-# Markdown (index.md next to index.html), sitemap.xml, llms.txt and
-# llms-full.txt. site/robots.txt allows every crawler.
+# Besides the HTML pages, it writes a Markdown copy of each page, sitemap.xml,
+# llms.txt and llms-full.txt. The copy of /guide/ is /guide.md, and the same
+# file is also at /guide/index.md, the URL that the site used before. The copy
+# of the home page is /index.md. site/robots.txt allows every crawler. The
+# sitemap lists only the HTML pages. The edge script (site/edge) marks each
+# copy noindex, with the HTML page as its canonical URL, and answers
+# Accept: text/markdown on a page URL with the copy.
 #
 # The schema files are not part of this build. The Deploy site workflow adds
 # each tagged schema file to the folder.
@@ -197,11 +201,18 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
   # to the site as full URLs.
   pandoc "$source" --from gfm --to gfm --wrap none \
     --lua-filter site/pandoc/links.lua |
-    sed "s|](/|](https://openskopos.org/|g" > "$out/$folder/index.md"
+    sed "s|](/|](https://openskopos.org/|g" > "$out/$folder.md"
+  cp "$out/$folder.md" "$out/$folder/index.md"
   echo "$source -> /$folder/"
 done
 
 site=https://openskopos.org
+
+# The home page as Markdown. It is made from the HTML, without the images of
+# the logo.
+sed -n '/<main/,/<\/main>/p' site/index.html |
+  pandoc --from html --to gfm-raw_html --wrap none |
+  sed -e '1s|^# .*OpenSkopos$|# OpenSkopos|' -e "s|](/|](https://openskopos.org/|g" > "$out/index.md"
 # The format version of the latest release, such as 0.2.
 format=$(echo "$versions" | cut -d' ' -f1 | cut -d= -f1)
 
@@ -245,7 +256,7 @@ pages_in() {
     [ -n "$source" ] || continue
     for pattern in "$@"; do
       case "$folder" in $pattern)
-        link "$title" "$site/$folder/index.md" "$description"
+        link "$title" "$site/$folder.md" "$description"
         break
         ;;
       esac
@@ -281,7 +292,7 @@ pages_in() {
   echo
   link "All documentation in one file" "$site/llms-full.txt" "The specification $format and every documentation page as Markdown."
   echo "$pages" | while IFS='|' read -r source folder title toc description; do
-    case "$folder" in spec/[0-9]*) [ "$folder" = "spec/$format" ] || link "$title" "$site/$folder/index.md" "An earlier format version." ;; esac
+    case "$folder" in spec/[0-9]*) [ "$folder" = "spec/$format" ] || link "$title" "$site/$folder.md" "An earlier format version." ;; esac
   done
   link "Source code" "https://github.com/openskopos/openskopos"
 } > "$out/llms.txt"
@@ -291,7 +302,7 @@ pages_in() {
     [ -n "$source" ] || continue
     case "$folder" in spec/[0-9]*) [ "$folder" = "spec/$format" ] || continue ;; esac
     printf '\n\n<!-- %s/%s/ -->\n\n' "$site" "$folder"
-    cat "$out/$folder/index.md"
+    cat "$out/$folder.md"
   done
 } > "$out/llms-full.txt"
 echo "llms.txt, llms-full.txt: $(wc -c < "$out/llms-full.txt") bytes"
