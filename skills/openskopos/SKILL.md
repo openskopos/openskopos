@@ -10,7 +10,7 @@ OpenSkopos is a file format and toolset for the decisions that a team makes
 before work is handed over to an AI agent. The file format captures typed
 items, each with a stable ID such as `FR3` that people, commits and agents
 cite, while the tools handle consistency and traceability. The full
-specification is at https://openskopos.org/spec/0.3/index.md. This skill covers
+specification is at https://openskopos.org/spec/0.3.md. This skill covers
 format 0.3.
 
 ## Rules
@@ -73,7 +73,7 @@ binary in a folder, such as `skopos-x86_64-unknown-linux-gnu/skopos`. The
 | Linux, ARM64 | `skopos-aarch64-unknown-linux-gnu.tar.xz` |
 | Windows, x86-64 | `skopos-x86_64-pc-windows-msvc.zip` |
 
-More: https://openskopos.org/docs/install/index.md
+More: https://openskopos.org/docs/install.md
 
 ## Files
 

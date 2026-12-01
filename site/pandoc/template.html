@@ -9,7 +9,8 @@ $if(description)$
 <meta property="og:description" content="$description$">
 $endif$
 <link rel="canonical" href="https://openskopos.org/$folder$/">
-<link rel="alternate" type="text/markdown" href="/$folder$/index.md">
+<link rel="alternate" type="text/markdown" href="/$folder$.md">
+<link rel="describedby" href="/llms.txt">
 $if(breadcrumbs)$
 <script type="application/ld+json">$breadcrumbs$</script>
 $endif$
@@ -88,7 +89,7 @@ $body$
 $endif$
 <footer>
   <p>OpenSkopos is an open, vendor-neutral format under the <a href="https://github.com/openskopos/openskopos/blob/main/LICENSE">Apache License 2.0</a>.</p>
-  <p class="credit">Created with 🧡 by <a href="https://clarvelo.com/?ref=openskopos">Clarvelo</a> in Berlin • <a href="https://github.com/openskopos/openskopos/blob/main/$source$">Source of this page</a></p>
+  <p class="credit">Created with 🧡 by <a href="https://clarvelo.com/?ref=openskopos">Clarvelo</a> in Berlin • <a href="https://github.com/openskopos/openskopos/blob/main/$source$">Source of this page</a> • <a href="/$folder$.md" type="text/markdown">Markdown</a></p>
 </footer>
 </body>
 </html>

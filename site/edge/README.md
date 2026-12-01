@@ -1,10 +1,17 @@
-# Crawler tracking on the CDN
+# The edge script on the CDN
 
 openskopos.org is built by GitHub Pages and served through a Bunny pull zone.
 The script [crawler-tracking.ts](crawler-tracking.ts) runs on that pull zone.
-It reports requests from AI assistants, search engines and training crawlers
-to DataFast, which shows them in the Bot traffic card. See
-[DataFast's documentation](https://datafa.st/docs/bot-traffic-tracking).
+It does three things:
+
+- It reports requests from AI assistants, search engines and training
+  crawlers to DataFast, which shows them in the Bot traffic card. See
+  [DataFast's documentation](https://datafa.st/docs/bot-traffic-tracking).
+- It serves the Markdown copies of the pages, as described in
+  [Markdown copies](#markdown-copies).
+- It changes GitHub's redirects to http, such as `/guide` to
+  `http://openskopos.org/guide/`, to https. Without it, a visitor goes through
+  a second redirect, from Bunny's Force SSL.
 
 The pages already have the DataFast script for people. Crawlers do not run
 JavaScript, so only something in front of the site can see them. The script
@@ -14,6 +21,33 @@ address against the published ranges of each company.
 
 DNS stays at DNSimple, and the site still deploys with the Deploy site
 workflow.
+
+## Markdown copies
+
+`site/build.sh` writes a Markdown copy of each page: `/guide.md` for
+`/guide/`, `/spec/0.3.md` for `/spec/0.3/` and `/index.md` for the home page.
+The same file is also at `/guide/index.md`, the URL that the site used
+before. Each HTML page links to its copy with
+`<link rel="alternate" type="text/markdown">` and to `/llms.txt` with
+`<link rel="describedby">`.
+
+GitHub Pages cannot set headers, so the script does the rest:
+
+- A request for a page that names `text/markdown` in `Accept`, at least as
+  high as `text/html`, gets the copy at the page URL. Claude Code, Cursor,
+  OpenCode and Copilot send such a header. Browsers and search engines do not.
+  The script changes the request to the URL of the copy before the cache, so
+  Bunny caches the copy under its own URL and never gives Markdown to a
+  browser. Both answers at a page URL have `Vary: Accept`.
+- Every Markdown copy has a `Link: <page>; rel="canonical"` header that
+  points to the HTML page.
+- A copy at its own URL, such as `/guide.md` or `/guide/index.md`, also has
+  `X-Robots-Tag: noindex`, so it never competes with its page in search
+  results. Markdown at the page URL gets no `noindex`, because that header
+  would tell a search engine to drop the page itself.
+
+The script knows which parts of the site have copies (`sections` in the
+script). Add a new part there when `site/build.sh` gets pages in it.
 
 ## Set it up
 
@@ -53,7 +87,22 @@ workflow.
 
 ## Check it
 
-Send a request with a crawler's user agent:
+Request a page as an agent, as a browser, and the copy at its own URL:
+
+```sh
+curl -sI -H "Accept: text/markdown, text/html, */*" https://openskopos.org/guide/
+curl -sI -H "Accept: text/html" https://openskopos.org/guide/
+curl -sI https://openskopos.org/guide.md
+curl -sI https://openskopos.org/guide
+```
+
+The first answer is `text/markdown` with a canonical `link` header and
+`vary: Accept`. The second is `text/html` with `vary: Accept`. The third is
+`text/markdown` with `x-robots-tag: noindex`. The last redirects to
+`https://openskopos.org/guide/`. Run the first two again in the other order:
+each still gets its own type.
+
+To check the crawler reports, send a request with a crawler's user agent:
 
 ```sh
 curl -sI -A "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)" https://openskopos.org/llms.txt
