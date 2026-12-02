@@ -4,7 +4,8 @@ name: Deploy site
 # documentation from Markdown with pandoc. A schema version is published only
 # by pushing the tag schema-<version>, for example schema-0.1. Each deploy
 # serves every tagged schema file exactly as it was at its tag, so later
-# changes on main never change a published file.
+# changes on main never change a published file. It also serves the newest one
+# as schema/artifact/latest.json.
 #
 # After the deploy, the indexnow job tells Bing and the other IndexNow search
 # engines (https://www.indexnow.org) which pages changed: the pages in
@@ -79,6 +80,11 @@ jobs:
             git show "$tag:schema/artifact/$version.json" > "_site/schema/artifact/$version.json"
             echo "Published schema $version from tag $tag"
           done
+          # latest.json is a copy of the newest tagged schema, so a catalog
+          # such as SchemaStore can point at one URL for every version.
+          newest="$(git tag --list 'schema-*' --sort=-v:refname | head -n 1)"
+          cp "_site/schema/artifact/${newest#schema-}.json" _site/schema/artifact/latest.json
+          echo "Published schema latest from tag $newest"
       - name: List the changed pages for IndexNow
         id: indexnow
         run: |
