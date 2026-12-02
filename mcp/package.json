@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@bunny.net/edgescript-sdk": "0.13.0",
-    "@openskopos/core": "0.3.2"
+    "@openskopos/core": "0.3.3"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
