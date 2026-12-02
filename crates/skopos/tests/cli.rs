@@ -1258,3 +1258,322 @@ created_at: "2026-11-30T09:00:00Z"
         String::from_utf8_lossy(&search_out.stdout)
     );
 }
+
+fn run_ok(args: &[&str]) -> String {
+    let out = skopos(args);
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn items_change_by_id_without_editing_the_file() {
+    let dir = temp_dir("items-by-id");
+    let file = dir.join("intent.json");
+    fs::copy(
+        conformance().join("valid/intent-lock-intent-v2.json"),
+        &file,
+    )
+    .unwrap();
+    let f = file.to_str().unwrap();
+
+    assert_eq!(run_ok(&["list", f, "--open"]).lines().count(), 1);
+    let decision = run_ok(&[
+        "add",
+        f,
+        "--type",
+        "decision",
+        "--text",
+        "Downgrade annual plans at the end of the year.",
+        "--status",
+        "accepted",
+        "--ref",
+        "resolves:Q1",
+        "--set",
+        "rationale=No refunds.",
+    ]);
+    assert_eq!(decision.trim(), "D2");
+    assert_eq!(run_ok(&["list", f, "--open"]), "");
+    let shown = stdout_json(&skopos(&["show", f, "Q1", "--json"]));
+    assert_eq!(shown[0]["linked_from"][0]["id"], "D2");
+    assert_eq!(shown[0]["linked_from"][0]["rel"], "resolves");
+
+    // A change that breaks the document, or changes the type, writes nothing.
+    let before = fs::read(&file).unwrap();
+    for bad in [["--status", "maybe"], ["--set", "type=requirement"]] {
+        let out = skopos(&["edit", f, "D2", bad[0], bad[1]]);
+        assert!(!out.status.success());
+        assert_eq!(fs::read(&file).unwrap(), before);
+    }
+
+    run_ok(&[
+        "edit",
+        f,
+        "D2",
+        "--set",
+        "rationale=",
+        "--unref",
+        "resolves:Q1",
+    ]);
+    let d2 = stdout_json(&skopos(&["show", f, "D2", "--json"]));
+    assert!(d2[0]["item"].get("rationale").is_none());
+    assert!(d2[0]["item"].get("refs").is_none());
+
+    let new = run_ok(&[
+        "supersede",
+        f,
+        "D2",
+        "--text",
+        "Refund annual plans monthly.",
+    ]);
+    assert_eq!(new.trim(), "D3");
+    assert!(!skopos(&["show", f, "D2"]).status.success());
+    let d3 = stdout_json(&skopos(&["show", f, "D3", "--json"]));
+    assert_eq!(d3[0]["item"]["status"], "accepted");
+    assert_eq!(d3[0]["item"]["type"], "decision");
+    assert_eq!(
+        d3[0]["links_to"][0],
+        json!({"id": "D2", "rel": "supersedes"})
+    );
+    run_ok(&["check", f]);
+}
+
+#[test]
+fn a_change_to_a_final_document_goes_to_its_next_version_file() {
+    let dir = temp_dir("final-next-version");
+    let rules = conformance().join("valid/agent-rules.skopos.yaml");
+    let args = |f: &str| {
+        [
+            "add",
+            f,
+            "--type",
+            "open_question",
+            "--text",
+            "Who owns this?",
+        ]
+        .map(str::to_string)
+    };
+    let run = |a: &[String]| skopos(&a.iter().map(String::as_str).collect::<Vec<_>>());
+
+    // A name with no version: nothing is written, and the error names a file.
+    let plain = dir.join("rules.skopos.yaml");
+    fs::copy(&rules, &plain).unwrap();
+    let out = run(&args(plain.to_str().unwrap()));
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("-o "));
+    assert_eq!(fs::read(&plain).unwrap(), fs::read(&rules).unwrap());
+
+    // rules-v1 goes to rules-v2, and v1 does not change.
+    let v1 = dir.join("rules-v1.skopos.yaml");
+    fs::copy(&rules, &v1).unwrap();
+    let out = run(&args(v1.to_str().unwrap()));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "Q1");
+    assert_eq!(fs::read(&v1).unwrap(), fs::read(&rules).unwrap());
+    let v2 = dir.join("rules-v2.skopos.yaml");
+    let doc = stdout_json(&skopos(&["convert", v2.to_str().unwrap(), "--to", "json"]));
+    assert_eq!(doc["version"], 2);
+    assert_eq!(doc["status"], "draft");
+    assert_eq!(doc["parents"][0]["rel"], "previous_version");
+    assert_eq!(
+        doc["items"].as_array().unwrap().last().unwrap()["status"],
+        "proposed"
+    );
+
+    // A change that changes nothing writes no file, and -o can never
+    // point back at the final file.
+    let v1s = v1.to_str().unwrap();
+    let v3 = dir.join("rules-v3.skopos.yaml");
+    run_ok(&[
+        "edit",
+        v1s,
+        "C1",
+        "--status",
+        "accepted",
+        "-o",
+        v3.to_str().unwrap(),
+    ]);
+    assert!(!v3.exists());
+    assert!(
+        !run(&[&args(v1s)[..], &["-o".to_string(), v1s.to_string()]].concat())
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(&v1).unwrap(), fs::read(&rules).unwrap());
+
+    // rules-v2 is never written over: give -o.
+    let before = fs::read(&v2).unwrap();
+    assert!(!run(&args(v1.to_str().unwrap())).status.success());
+    assert_eq!(fs::read(&v2).unwrap(), before);
+    let other = dir.join("other.skopos.yaml");
+    let mut a = args(v1.to_str().unwrap()).to_vec();
+    a.extend(["-o".to_string(), other.display().to_string()]);
+    assert!(run(&a).status.success());
+    assert!(other.exists());
+}
+
+#[test]
+fn open_lists_only_questions_that_are_not_settled() {
+    let dir = temp_dir("open-questions");
+    let file = dir.join("intent.json");
+    fs::copy(
+        conformance().join("valid/intent-lock-intent-v2.json"),
+        &file,
+    )
+    .unwrap();
+    let f = file.to_str().unwrap();
+    let open = |f: &str| -> Vec<String> {
+        run_ok(&["list", f, "--open"])
+            .lines()
+            .map(|l| l.split(' ').next().unwrap().to_string())
+            .collect()
+    };
+    // A blank answer, or a proposed decision that resolves it, leaves Q1 open.
+    run_ok(&["edit", f, "Q1", "--set", "answer=  "]);
+    run_ok(&[
+        "add",
+        f,
+        "--type",
+        "decision",
+        "--text",
+        "End of year.",
+        "--ref",
+        "resolves:Q1",
+    ]);
+    assert_eq!(open(f), ["Q1"]);
+    run_ok(&["edit", f, "D2", "--status", "accepted"]);
+    assert!(open(f).is_empty());
+    // A ref with no rel is relates_to, and --unref removes it.
+    run_ok(&["edit", f, "D2", "--set", r#"refs=[{"item":"Q1"}]"#]);
+    run_ok(&["edit", f, "D2", "--unref", "relates_to:Q1"]);
+    let d2 = stdout_json(&skopos(&["show", f, "D2", "--json"]));
+    assert!(d2[0]["item"].get("refs").is_none(), "{d2}");
+    // A field given twice, or a typo in a filter, is an error.
+    for args in [
+        &[
+            "add",
+            f,
+            "--type",
+            "decision",
+            "--text",
+            "X.",
+            "--set",
+            "type=risk",
+        ][..],
+        &["edit", f, "D2", "--set", "refs=[]", "--ref", "refines:G1"],
+        &[
+            "add",
+            f,
+            "--item",
+            r#"{"type":"decision","text":"X."}"#,
+            "--status",
+            "accepted",
+        ],
+        &["list", f, "--type", "req"],
+    ] {
+        assert!(!skopos(args).status.success(), "{args:?}");
+    }
+}
+
+#[test]
+fn a_markdown_file_changes_only_if_no_text_is_lost() {
+    let dir = temp_dir("markdown-change");
+    let md = dir.join("INTENT.md");
+    let source = conformance().join("valid/intent-lock-intent-v2.json");
+    run_ok(&[
+        "convert",
+        source.to_str().unwrap(),
+        "--to",
+        "markdown",
+        "-o",
+        md.to_str().unwrap(),
+    ]);
+    let f = md.to_str().unwrap();
+
+    // A file as skopos writes it, or with another layout, changes.
+    // A new item with no ID changes id_counters, and the writer leaves out
+    // status: accepted. Neither is a loss.
+    let text = fs::read_to_string(&md)
+        .unwrap()
+        .replace("- G1:", "* G1:")
+        .replace(
+            "## Requirements\n\n",
+            "## Requirements\n\n- new: Admins get an email.\n  - status: accepted\n",
+        );
+    fs::write(&md, text).unwrap();
+    let add = [
+        "add",
+        f,
+        "--type",
+        "decision",
+        "--text",
+        "End of year.",
+        "--status",
+        "accepted",
+        "--ref",
+        "resolves:Q1",
+    ];
+    assert_eq!(run_ok(&add).trim(), "D2");
+    assert_eq!(run_ok(&["list", f, "--open"]), "");
+    assert!(run_ok(&["list", f, "--type", "requirement"]).contains("FR2 accepted"));
+
+    // A note that the reader ignores would be lost: nothing is written,
+    // unless --force.
+    let text = fs::read_to_string(&md)
+        .unwrap()
+        .replace("## Goals\n", "## Goals\n\nNote from Monday.\n");
+    fs::write(&md, &text).unwrap();
+    let edit = ["edit", f, "D2", "--status", "rejected"];
+    let out = skopos(&edit);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("line"));
+    assert_eq!(fs::read_to_string(&md).unwrap(), text);
+    run_ok(&[&edit[..], &["--force"]].concat());
+    assert!(!fs::read_to_string(&md)
+        .unwrap()
+        .contains("Note from Monday"));
+    let d2 = stdout_json(&skopos(&["show", f, "D2", "--json"]));
+    assert_eq!(d2[0]["item"]["status"], "rejected");
+
+    // A heading that the reader skips without a warning is lost too.
+    let text = fs::read_to_string(&md)
+        .unwrap()
+        .replace("## Goals\n", "## Goals\n\n### Billing\n");
+    fs::write(&md, &text).unwrap();
+    let out = skopos(&edit);
+    assert!(!out.status.success());
+    assert_eq!(fs::read_to_string(&md).unwrap(), text);
+
+    // A final Markdown file goes to its next version file.
+    let v1 = dir.join("glossary-v1.md");
+    let glossary = conformance().join("valid/glossary-v1.json");
+    run_ok(&[
+        "convert",
+        glossary.to_str().unwrap(),
+        "--to",
+        "markdown",
+        "-o",
+        v1.to_str().unwrap(),
+    ]);
+    let before = fs::read(&v1).unwrap();
+    run_ok(&[
+        "add",
+        v1.to_str().unwrap(),
+        "--type",
+        "open_question",
+        "--text",
+        "Who?",
+    ]);
+    assert_eq!(fs::read(&v1).unwrap(), before);
+    let v2 = dir.join("glossary-v2.md");
+    let doc = stdout_json(&skopos(&["convert", v2.to_str().unwrap(), "--to", "json"]));
+    assert_eq!(doc["version"], 2);
+    assert_eq!(doc["status"], "draft");
+}

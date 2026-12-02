@@ -1,6 +1,6 @@
 ---
 name: openskopos
-description: Record a team's decisions in the OpenSkopos format (.skopos.json, .skopos.yaml, INTENT.md, SPEC.md, GLOSSARY.md, CRITIQUE.md) and use the skopos command line tool to check, fix, version, compare, merge and export them. Use when the user asks to write down goals, requirements, constraints, assumptions, risks, open questions, decisions, terms or critiques, to update or merge OpenSkopos documents, or to hand them to OpenSpec, Kiro or Spec Kit.
+description: Record a team's decisions in the OpenSkopos format (.skopos.json, .skopos.yaml, INTENT.md, SPEC.md, GLOSSARY.md, CRITIQUE.md) and use the skopos command line tool to read, search, edit, check, version, compare, merge, compact and export them. Use when you write down or update goals, requirements, constraints, assumptions, risks, open questions, decisions, terms or critiques, when you read a plan kept in OpenSkopos, or when you hand decisions to OpenSpec, Kiro or Spec Kit.
 license: Apache-2.0
 ---
 
@@ -15,19 +15,29 @@ format 0.3.
 
 ## Rules
 
-- Record what the user and the team decided. Do not add your own ideas as
-  accepted items. Give an item you propose the status `proposed`, and let the
-  user accept or reject it.
+- `accepted` means in force. `proposed` means suggested but not agreed.
+  `rejected` means the team decided against it. Build only on accepted items.
+- Record what the people who decide have decided. Do not add your own ideas
+  as accepted items, unless you have the authority to decide (you are the
+  planner, or the user told you to decide): then record your decision as
+  `accepted`, with its rationale. If someone else must agree, use `proposed`.
+  Do not leave work that has been decided as `proposed`: readers will not act
+  on it.
 - Never choose an item ID or an artifact ID yourself. Leave IDs out and let
   `skopos` assign them (see "Write a new document").
 - An ID belongs to one item forever and is never used again. If the meaning of
-  an item changes, remove it and add a new item with a `supersedes` ref to it.
+  an item changes, replace it with `skopos supersede`: the new item gets a
+  `supersedes` ref, and the old item leaves the current version. Earlier
+  versions keep the old item, so keep their files (see "Versions").
 - Keep rejected items. They show what the team decided against. Never act on a
   rejected item.
 - Do not write email addresses, account IDs or other personal identifiers.
   Participants have only `id` (`P1`), `name` and `kind` (`human` or `ai`).
 - A `final` version never changes. To change it, make the next version.
 - Run `skopos check` after every edit, and fix every problem before you stop.
+- Read and change the items of a data file with `skopos show`, `list`, `add`,
+  `edit` and `supersede` (see "Read and change items by ID"). Do not open the
+  JSON or YAML with other tools or scripts.
 
 ## Get the tool
 
@@ -89,6 +99,10 @@ JSON is the canonical format. YAML has the same data. Markdown has every field
 too, and is easiest for people to read and edit. With two artifacts of one kind
 in a folder, add a name: `billing.spec.skopos.yaml`. In YAML, put dates and
 times in quotes.
+
+A data file has the artifact fields (`$schema`, `id`, `version`, `kind`,
+`title`, `status`, `created_at`, `parents`, `id_counters`) and an `items`
+array.
 
 ## Item types
 
@@ -177,8 +191,8 @@ Customers want to pay less without talking to support.
 - The H2 sections, in this order: Goals, Success signals, Requirements,
   Stories, Constraints, Assumptions, Non-goals, Risks, Open questions,
   Decisions, Terms, Critiques.
-- An item with no status line is accepted. Write `- status: proposed` on each
-  item that the user has not agreed to.
+- An item with no status line is accepted. Write `- status: proposed` only on
+  items that still need agreement.
 - A list field has one line per value with a singular key: `ac`, `scope`,
   `bring`, `option`, `alternative`, `consequence`, `alias`, `code_name`.
   Examples use `example`, `normal`, `edge` or `forbidden` as the key.
@@ -202,20 +216,48 @@ skopos check intent.skopos.yaml
 A team can keep only the Markdown file. Keep the data file when other tools
 read it, or when the work will have more versions.
 
-## Add items to a data file
+## Read and change items by ID
 
-Add the item without `id`, then let the tool assign the ID and update
-`id_counters`:
+The commands work on JSON, YAML and Markdown files. The ones that change a
+file check the whole document and write it only if it has no problem.
 
-```yaml
-- type: risk
-  text: Admins downgrade by mistake.
-  status: proposed
-  likelihood: medium
-  refs:
-  - item: G1
-    rel: threatens
+A Markdown file is written again in the layout that `skopos` writes. If that
+would lose text, such as a note outside an item, a comment or an unknown
+section, the tool changes nothing and names the lines. Move the text into an
+item, or give `--force` to drop it. Ask the user before you drop their text.
+
+A `final` document never changes: a change to `intent-v1.skopos.yaml` goes to
+`intent-v2.skopos.yaml`, as a draft, if that file does not exist yet. The
+same goes for `intent-v1.md`. Otherwise the tool names a file to give with
+`-o`.
+
+```bash
+skopos list intent.skopos.yaml --open                 # open questions and critiques
+skopos list intent.skopos.yaml --type decision --status accepted
+skopos show intent.skopos.yaml Q1 FR2                 # fields, links to and from
+skopos add intent.skopos.yaml --type decision --text "Downgrade at the end of the year." \
+  --status accepted --ref resolves:Q1 --set rationale="No refunds."   # prints the new ID
+skopos edit intent.skopos.yaml FR2 --status accepted --ref refines:G1
+skopos supersede intent.skopos.yaml D1 --text "Refund the difference monthly."  # prints the new ID
 ```
+
+- `--set FIELD=VALUE` sets any field. A value that starts with `[`, `{` or `"`,
+  or is `true`, `false` or `null`, is JSON. To set text that starts with one
+  of those, quote it as JSON: `--set 'detail="[draft] ..."'`. `FIELD=` with
+  no value removes the field.
+- `edit` never changes the `id` or `type` of an item. If its meaning changes,
+  use `supersede`.
+- Add `--json` to `show` and `list` for JSON output.
+
+To read a whole document, or to find items across files:
+
+```bash
+skopos render intent.skopos.yaml          # the whole document as text
+skopos search refund plan/                # items that mention a word, in files, folders and archives
+```
+
+To add many items at once, you can also write them in the file without `id`,
+then let the tool assign the IDs:
 
 ```bash
 skopos ids intent.skopos.yaml
@@ -248,17 +290,23 @@ fix needs a decision, such as which modality a constraint has, ask the user.
 
 ## Versions
 
-A version is `draft` or `final`. To finalize a draft, set `status: final` and
-add `finalized_at` (an RFC 3339 time, such as `"2026-11-25T16:00:00Z"`), then
-run `skopos check`. Finalize only when the user says so, and not while a merge
-conflict is open.
+A version is `draft` or `final`. Changing a draft keeps its version number.
+`skopos merge` and a change to a final version make the next version for you.
+To finalize a draft, set `status: final` and add `finalized_at` (an RFC 3339
+time, such as `"2026-11-25T16:00:00Z"`), then run `skopos check`. Finalize
+only when the people who decide say so, and not while a merge conflict is
+open.
 
-To change a final version, edit its Markdown and import it:
+Name the files of each version `<name>-v<N>`, such as `intent-v1.skopos.yaml`,
+and keep every earlier version file, so that `trace`, `history` and `diff` can
+show what changed and what replaced a removed item.
+To change a final version, use `skopos add`, `edit` or `supersede` on it (see
+"Read and change items by ID"), or edit its Markdown and import it:
 
 ```bash
-skopos convert --to md intent.skopos.yaml -o INTENT.md
+skopos convert --to md intent-v1.skopos.yaml -o INTENT.md
 # edit INTENT.md: new items without IDs, or "- new: <text>"
-skopos import INTENT.md --stored intent.skopos.yaml -o intent.v2.skopos.yaml
+skopos import INTENT.md --stored intent-v1.skopos.yaml -o intent-v2.skopos.yaml
 ```
 
 If the content changed, the result is version n+1 as a draft, with a
@@ -269,17 +317,22 @@ it and keeps its number. To make the next version by hand: copy the file, add
 `{rel: previous_version, artifact: <same id>, version: <n>}`. Keep every ID and
 `id_counters`.
 
-To replace an item, add the new item with a ref `supersedes: <old id>`, and
-remove the old item. To answer an open question, add a decision that
-`resolves` it, and set the question's `answer`.
+To replace an item, use `skopos supersede`. To answer an open question, add a
+decision that `resolves` it, and set the question's `answer`. To answer a
+critique, add a decision that `resolves` it, and set the critique's
+`resolution`.
 
 Read what changed and what is in force now:
 
 ```bash
-skopos diff intent.skopos.yaml intent.v2.skopos.yaml
+skopos diff intent-v1.skopos.yaml intent-v2.skopos.yaml
 skopos history intent*.skopos.yaml
 skopos trace Q1 intent*.skopos.yaml
 ```
+
+`trace` and `history` need the earlier version files: given only the current
+file, a removed item is not found. When two files have the same version
+number, the first file given is used, so list the current file first.
 
 ## Merge several documents into one
 
@@ -313,12 +366,27 @@ conflicts (exit code 1 while one is open):
 skopos conflicts merged.skopos.json
 ```
 
-Show each conflict to the user, and let them choose. Then accept their choice;
-the other item becomes `rejected` and stays in the record:
+Resolve every conflict. If you have the authority to decide, choose the item
+that matches the latest decisions, and record why in a decision item.
+Otherwise show each conflict to the person who decides, and let them choose.
+Then accept the choice; the other item becomes `rejected` and stays in the
+record:
 
 ```bash
 skopos resolve merged.skopos.json FR3
 skopos check merged.skopos.json
+```
+
+## Compact a long history
+
+When an area has many versions, compact them into one draft that holds only
+what is in force or proposed. Give every version of each artifact. The old
+versions go into a compressed archive that `skopos search` still reads. The
+command stops if the latest version of an artifact is a draft, and it does not
+move or delete files.
+
+```bash
+skopos compact intent-v*.skopos.yaml --out compacted
 ```
 
 ## Give the decisions to an agent or a tool
@@ -358,7 +426,8 @@ Other agents: https://mcp.openskopos.org/
 Its tools are `check`, `fix`, `convert`, `assign_ids`, `render`, `diff`,
 `history`, `trace`, `merge`, `conflicts`, `resolve`, `export` and `spec`. They
 do the work of the CLI commands with the same names (`assign_ids` is
-`skopos ids`, `fix` is `skopos check --fix`). You pass each document as text
+`skopos ids`, `fix` is `skopos check --fix`). `spec` returns the
+specification and has no CLI command. You pass each document as text
 (JSON, YAML or Markdown), and the tool returns the result as text. Write the
 result to the file yourself.
 

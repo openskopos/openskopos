@@ -1,8 +1,9 @@
 # 3. Editing in Markdown
 
 Priya is happy working in YAML or JSON, but Mateo prefers writing and reviewing
-specs in plain Markdown. OpenSkopos defines a lossless Markdown format so teams
-can store canonical JSON or YAML in the repository while editing in Markdown.
+specs in plain Markdown. OpenSkopos defines a Markdown format for this. A team
+can store JSON or YAML in the repository and edit in Markdown, because a
+conversion in either direction keeps every field.
 
 ## Convert a stored document to Markdown
 
@@ -71,9 +72,9 @@ YAML.
 
 ## Edit with generous reading rules
 
-Mateo opens `INTENT.md` in his editor. He marks `FR1` as accepted, rejects `Q1`
-(they decide guests never count as seats), and adds a new requirement without
-bothering to guess its ID:
+Mateo opens `INTENT.md` in his editor. He accepts `FR1` and adds the seat count
+to its text. He rejects `Q1`, because the team has decided that guests never
+count as seats. He also adds a new requirement, and leaves out its ID:
 
 ```markdown
 ## Requirements
@@ -93,8 +94,9 @@ bothering to guess its ID:
 The Markdown reader is designed for hand edits:
 
 - An item without an ID gets the next ID from `id_counters` automatically.
-- If a file starts from scratch with no front matter, `INTENT.md` gives it
-  `kind: intent`, generates a new artifact ID, and fills in `created_at`.
+- A new file can start with no front matter. The reader then takes the kind
+  from the file name (`INTENT.md` has the kind `intent`), makes a new artifact
+  ID, and fills in `created_at`.
 - Small typos like `Priority: Must` or a duplicate ID are normalized with a
   warning to standard error instead of aborting on the first mistake.
 
@@ -104,12 +106,45 @@ Mateo can check his Markdown edits directly at any time:
 skopos check INTENT.md
 ```
 
+## Change one item from the command line
+
+Priya wants to add a question, but she does not want to edit Mateo's file by
+hand. She adds it from the command line instead:
+
+```bash
+skopos add INTENT.md --type open_question \
+  --text "Does a downgrade start at once or at the end of the billing period?" \
+  --set owner=P2
+```
+
+The command prints the new ID, `Q2`. `skopos edit` changes the fields of an
+item, and `skopos supersede` replaces an item with a new one. AI coding agents
+use the same commands, so they never edit the file by hand.
+
+These commands write the whole file again, in the layout that `skopos` uses.
+Text outside the items, such as a note that Mateo writes under a heading, has
+no place in that layout. If a command would lose text like that, it changes
+nothing and names the line:
+
+```text
+INTENT.md: line 32: text that is not in an item is ignored
+INTENT.md: line 32: text on this line is not written again
+INTENT.md: not changed, because writing it again would lose the text above. Move notes into items, or give --force to write it anyway.
+```
+
+Mateo can move the note into an item, for example into the `detail` of
+`FR1`. If the note is not needed, Priya can run the command again with
+`--force`, and the note is removed.
+
 ## Save the next version with `import`
 
-Once version 1 is finalized (`status: final` with `finalized_at`), final
-versions never change. When Mateo edits `INTENT.md` after version 1 is final,
-`skopos import` compares his Markdown file against the stored final file and
-produces version 2 as a draft:
+Later, the team finalizes version 1: it gets `status: final` and a
+`finalized_at` time. A final version never changes. Priya keeps it in its own
+file, `intent-v1.skopos.yaml`, so that each version has a file.
+
+Mateo goes on editing `INTENT.md`. To save his edits, Priya runs
+`skopos import`. It compares the Markdown file with the stored final version
+and makes version 2, as a draft:
 
 ```bash
 skopos import INTENT.md --stored intent-v1.skopos.yaml -o intent-v2.skopos.yaml

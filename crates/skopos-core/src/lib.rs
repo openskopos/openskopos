@@ -47,6 +47,7 @@ pub use serde_json::Value;
 
 pub mod compact;
 pub mod diff;
+pub mod edit;
 pub mod export;
 pub mod fix;
 pub mod history;
