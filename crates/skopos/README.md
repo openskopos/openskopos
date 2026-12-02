@@ -39,8 +39,8 @@ tool for Node. To use it without installing anything, run
 
 A file name must end with `.json`, `.yaml`, `.yml` or `.md`. A `.md` file is
 Markdown, with the layout of section 10 of the specification. The commands
-`check`, `convert` and `import` read Markdown. The commands `fmt` and `ids`
-read only JSON and YAML.
+`check`, `convert`, `import`, `show`, `list`, `add`, `edit` and `supersede`
+read Markdown. The commands `fmt` and `ids` read only JSON and YAML.
 
 The Markdown reader accepts many different ways to write the same thing, so
 a file written by hand does not produce a long list of errors. It fills in
@@ -483,6 +483,66 @@ also set `status` in any editor.
 ```bash
 skopos resolve merged.skopos.json FR3
 ```
+
+### show, list, add, edit and supersede
+
+These commands read and change one item of a document by its ID, so you never
+edit the JSON or YAML by hand. They work on JSON, YAML and Markdown files.
+
+`add`, `edit` and `supersede` write a Markdown file again in the layout that
+`skopos` writes. A different layout, such as `*` for `-`, is fine. If writing
+it again would lose text, the tool changes nothing and says why:
+
+```
+INTENT.md: line 55: text that is not in an item is ignored
+INTENT.md: line 55: text on this line is not written again
+INTENT.md: not changed, because writing it again would lose the text above. Move notes into items, or give --force to write it anyway.
+```
+
+The tool compares the words of the file with the words of the file it would
+write. Any word that would go, such as a note, a comment, an extra heading or
+the section `From other artifacts`, stops the change, and the error names its
+line. A file whose front matter has no artifact `id` is not changed either.
+Give `--force` to write the file anyway. The commands that change a document check the
+whole document and write it only if it has no problem. A `final` document
+never changes, so the change is its next version, as a draft, in another
+file. For a file named `<name>-v<N>.<ext>` with version N, such as
+`intent-v1.skopos.yaml`, that is `intent-v2.skopos.yaml`, if it does not
+exist yet. Otherwise give the file with `-o FILE`; the error suggests one.
+
+```bash
+skopos list intent.skopos.yaml --open
+skopos show intent.skopos.yaml Q1
+skopos add intent.skopos.yaml --type decision --text "Downgrade at the end of the year." \
+  --status accepted --ref resolves:Q1 --set rationale="No refunds."
+skopos edit intent.skopos.yaml FR2 --status accepted --ref refines:G1
+skopos supersede intent.skopos.yaml D2 --text "Refund the difference monthly."
+```
+
+```
+Q1 accepted open_question: What happens to annual plans?
+blocking: false
+options: ["Downgrade at the end of the year","Refund the difference monthly"]
+owner: P1
+linked from:
+  resolves D2 accepted decision: Downgrade at the end of the year.
+```
+
+- `list` prints one line for each item. Filter with `--type`, `--status` and
+  `--open`: questions and critiques that are not settled, as compaction
+  decides it, and that no accepted item resolves.
+- `show` prints each field of an item, the items it links to and the items
+  that link to it.
+- `add` and `supersede` give the new item the next free ID and print it.
+  `supersede` removes the old item and gives the new one a `supersedes` ref to
+  it, with the type and status of the old item unless you give others.
+- `edit` never changes the `id` or `type` of an item. `--ref` and `--unref`
+  add and remove links.
+- `--set FIELD=VALUE` sets any field. A value that starts with `[`, `{` or
+  `"`, or is `true`, `false` or `null`, is JSON. Quote text that starts with
+  one of those as a JSON string. `FIELD=` removes the field, or with `add`
+  leaves it out.
+- `show` and `list` take `--json`.
 
 ### compact
 

@@ -36,6 +36,19 @@ and 0.2.
   `searchText`, `searchArchive`, and `searchArchiveText`.
 - The [OpenSkopos Guide](docs/guide/README.md) on the site walks through the
   format and tools step by step.
+- `skopos show`, `list`, `add`, `edit` and `supersede` read and change the
+  items of a document by ID, so people and agents never need to open the JSON
+  or YAML. `show` gives an item with the items it links to and the items that
+  link to it. `list` filters by `--type`, `--status` and `--open`. `add` and
+  `supersede` give the new item the next free ID and print it. A change is
+  written only if the whole document has no problem. They work on JSON, YAML
+  and Markdown files. A Markdown file is not changed if writing it again
+  would lose text, such as a note outside an item, unless `--force` is given.
+  A `final` document never
+  changes: the change is its next version, as a draft, in
+  `<name>-v<N+1>.<ext>` when the file is `<name>-v<N>.<ext>` and the next file
+  does not exist yet, or in the file of `-o`. `skopos-core` has the new module `edit` (fix release
+  0.3.3).
 
 ### Changed
 
@@ -88,6 +101,13 @@ and 0.2.
   Before, it stopped with an error when the query matched such a document.
   When the same artifact version is both current and archived, the current
   one counts in both search and history (fix release 0.3.2).
+- `skopos merge` with `--base` pairs items that both sides added with the same
+  content, apart from `id` and `refs`, as one item. Before, each side's copy
+  got its own ID and the two were marked as a conflict. Refs merge as a set
+  against the base: each side's added and removed refs are kept, and refs
+  never cause a conflict. Two added items are one item only if they
+  supersede, resolve or criticize the same items of the base (fix release
+  0.3.3).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

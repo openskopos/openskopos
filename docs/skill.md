@@ -1,8 +1,9 @@
 # Agent skill
 
 This skill teaches an AI coding agent to record decisions in the OpenSkopos
-format. It shows the agent how to write a document, check and fix it with the
-`skopos` tool, make new versions, and merge several documents into one. It is
+format. It shows the agent how to write a document, read and change items by
+ID with the `skopos` tool, check and fix it, make new versions, search and
+compact the history, and merge several documents into one. It is
 one file in the [Agent Skills](https://agentskills.io) format, so it works in
 Claude Code, Codex, Amp, Cursor, GitHub Copilot, Gemini CLI and other agents
 that read skills.

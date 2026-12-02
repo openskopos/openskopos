@@ -21,10 +21,11 @@ use serde::Serialize;
 use skopos_core::export::{self, Options, Tool};
 use skopos_core::fix::{fix_all, Fix};
 use skopos_core::markdown::Fill;
+use skopos_core::model::ItemType;
 use skopos_core::render::{self, HtmlOptions, TerminalOptions};
 use skopos_core::{
-    assign_ids_with, check, compact, diff, history, markdown, merge, parse, search, write, Format,
-    Problem, Value,
+    assign_ids_with, check, compact, diff, edit, history, markdown, merge, parse, search, write,
+    Format, Problem, Value,
 };
 
 /// The file system and the terminal, as the commands see them.
@@ -73,7 +74,7 @@ pub enum Stream {
 #[command(
     name = "skopos",
     version,
-    about = "Check, format, convert, import, export, compare, trace, merge, compact, search and render OpenSkopos documents"
+    about = "Check, format, convert, import, export, compare, trace, merge, compact, search, render and edit OpenSkopos documents"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -335,6 +336,159 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Show items by ID: every field, the items each one links to, and the
+    /// items that link to it.
+    ///
+    /// Read an item with this command instead of opening the file.
+    Show {
+        /// A JSON, YAML or Markdown file
+        file: PathBuf,
+        /// One or more item IDs, such as FR2 or Q1
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Write the items and their links as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the items of a document, one line each: ID, status, type and text.
+    List {
+        /// A JSON, YAML or Markdown file
+        file: PathBuf,
+        /// Only items of this type, such as decision or open_question. Give it
+        /// once for each type.
+        #[arg(long = "type", value_name = "TYPE")]
+        types: Vec<String>,
+        /// Only items with this status: proposed, accepted or rejected. Give
+        /// it once for each status.
+        #[arg(long = "status", value_name = "STATUS")]
+        statuses: Vec<String>,
+        /// Only open questions and critiques that are not settled, and that no
+        /// accepted item resolves
+        #[arg(long)]
+        open: bool,
+        /// Write the items as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add an item. It gets the next free ID, which is written to standard
+    /// output.
+    ///
+    /// A value of --set is JSON if it starts with [, {, or ", or is true,
+    /// false or null. Any other value is text. FIELD= with no value leaves
+    /// the field out.
+    Add {
+        /// A JSON, YAML or Markdown file. It is written again.
+        file: PathBuf,
+        /// The type, such as requirement, decision, open_question or critique
+        #[arg(long = "type", value_name = "TYPE", required_unless_present = "item")]
+        item_type: Option<String>,
+        /// The text of the item
+        #[arg(long, required_unless_present = "item")]
+        text: Option<String>,
+        /// proposed, accepted or rejected. The default is proposed.
+        #[arg(long)]
+        status: Option<String>,
+        /// Another field, as FIELD=VALUE, such as detail=... or
+        /// alternatives=["a","b"]. Give it once for each field.
+        #[arg(long = "set", value_name = "FIELD=VALUE")]
+        set: Vec<String>,
+        /// A link to another item, as REL:ID, such as resolves:Q1 or
+        /// refines:FR2. Give it once for each link.
+        #[arg(long = "ref", value_name = "REL:ID")]
+        refs: Vec<String>,
+        /// For a critique: the ID of the item it is about
+        #[arg(long, value_name = "ID")]
+        target: Option<String>,
+        /// The whole item as JSON, instead of the options above
+        #[arg(long, value_name = "JSON", conflicts_with_all = ["item_type", "text", "status", "set", "refs", "target"])]
+        item: Option<String>,
+        /// The file to write, as JSON or YAML. Without it, the file is
+        /// written again. A final document never changes: the change is its
+        /// next version, as a draft. For a final file named like
+        /// intent-v1.skopos.yaml, it goes to intent-v2.skopos.yaml if that
+        /// file does not exist yet; otherwise give this option.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Write a Markdown file even if text that is not part of the
+        /// document, such as notes or comments, would be lost
+        #[arg(short, long)]
+        force: bool,
+    },
+    /// Change fields of an item. Its ID and type never change: to change what
+    /// an item means, use skopos supersede.
+    ///
+    /// A value of --set is JSON if it starts with [, {, or ", or is true,
+    /// false or null. Any other value is text. FIELD= with no value removes
+    /// the field.
+    Edit {
+        /// A JSON, YAML or Markdown file. It is written again.
+        file: PathBuf,
+        /// The ID of the item
+        id: String,
+        /// The new text
+        #[arg(long)]
+        text: Option<String>,
+        /// The new status: proposed, accepted or rejected
+        #[arg(long)]
+        status: Option<String>,
+        /// A field, as FIELD=VALUE. Give it once for each field.
+        #[arg(long = "set", value_name = "FIELD=VALUE")]
+        set: Vec<String>,
+        /// Add a link, as REL:ID. Give it once for each link.
+        #[arg(long = "ref", value_name = "REL:ID")]
+        refs: Vec<String>,
+        /// Remove a link, as REL:ID. Give it once for each link.
+        #[arg(long = "unref", value_name = "REL:ID")]
+        unrefs: Vec<String>,
+        /// The file to write, as JSON or YAML. Without it, the file is
+        /// written again. A final document never changes: the change is its
+        /// next version, as a draft. For a final file named like
+        /// intent-v1.skopos.yaml, it goes to intent-v2.skopos.yaml if that
+        /// file does not exist yet; otherwise give this option.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Write a Markdown file even if text that is not part of the
+        /// document, such as notes or comments, would be lost
+        #[arg(short, long)]
+        force: bool,
+    },
+    /// Replace an item whose meaning changed: remove it, and add a new item
+    /// that supersedes it, with the next free ID.
+    ///
+    /// The new item has the type and status of the old one unless you give
+    /// others. The new ID is written to standard output.
+    Supersede {
+        /// A JSON, YAML or Markdown file. It is written again.
+        file: PathBuf,
+        /// The ID of the item to replace
+        id: String,
+        /// The text of the new item
+        #[arg(long, required_unless_present = "item")]
+        text: Option<String>,
+        /// The status of the new item
+        #[arg(long)]
+        status: Option<String>,
+        /// Another field of the new item, as FIELD=VALUE
+        #[arg(long = "set", value_name = "FIELD=VALUE")]
+        set: Vec<String>,
+        /// A link of the new item, as REL:ID
+        #[arg(long = "ref", value_name = "REL:ID")]
+        refs: Vec<String>,
+        /// The whole new item as JSON, instead of the options above
+        #[arg(long, value_name = "JSON", conflicts_with_all = ["text", "status", "set", "refs"])]
+        item: Option<String>,
+        /// The file to write, as JSON or YAML. Without it, the file is
+        /// written again. A final document never changes: the change is its
+        /// next version, as a draft. For a final file named like
+        /// intent-v1.skopos.yaml, it goes to intent-v2.skopos.yaml if that
+        /// file does not exist yet; otherwise give this option.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Write a Markdown file even if text that is not part of the
+        /// document, such as notes or comments, would be lost
+        #[arg(short, long)]
+        force: bool,
+    },
     /// Accept an item of an open conflict and reject the other item of its
     /// pair. The file is written again.
     Resolve {
@@ -542,6 +696,133 @@ where
         Command::Search { query, files, json } => cmd.search(&query, &files, json),
         Command::Conflicts { files, json } => cmd.conflicts(&files, json),
         Command::Resolve { file, id } => cmd.resolve(&file, &id),
+        Command::Show { file, ids, json } => cmd.show(&file, &ids, json),
+        Command::List {
+            file,
+            types,
+            statuses,
+            open,
+            json,
+        } => cmd.list_checked(
+            &file,
+            &edit::Filter {
+                types,
+                statuses,
+                open,
+            },
+            json,
+        ),
+        Command::Add {
+            file,
+            item_type,
+            text,
+            status,
+            set,
+            refs,
+            target,
+            item,
+            output,
+            force,
+        } => {
+            let item = match item {
+                Some(json) => parse_item(&json),
+                None => {
+                    let mut set = set;
+                    if let Some(t) = target {
+                        set.push(format!(r#"target={{"item":{}}}"#, Value::from(t)));
+                    }
+                    item_fields(item_type, text, status, &set, &refs)
+                }
+            };
+            cmd.change(&file, output.as_deref(), force, item, |doc, mut item| {
+                item.retain(|_, v| !v.is_null());
+                item.entry("status").or_insert_with(|| "proposed".into());
+                edit::add(doc, Value::Object(item)).map(Some)
+            })
+        }
+        Command::Edit {
+            file,
+            id,
+            text,
+            status,
+            set,
+            refs,
+            unrefs,
+            output,
+            force,
+        } => {
+            let fields = item_fields(None, text, status, &set, &[]).and_then(|f| {
+                if f.contains_key("refs") && !(refs.is_empty() && unrefs.is_empty()) {
+                    return Err("give refs with --set or with --ref and --unref, not both".into());
+                }
+                Ok(f)
+            });
+            let refs = parse_refs(&refs).and_then(|add| parse_refs(&unrefs).map(|rm| (add, rm)));
+            let change = fields.and_then(|f| refs.map(|r| (f, r)));
+            cmd.change(
+                &file,
+                output.as_deref(),
+                force,
+                change,
+                |doc, (mut fields, (add, remove))| {
+                    if !add.is_empty() || !remove.is_empty() {
+                        let mut list: Vec<Value> = edit::show(doc, &id)
+                            .map_err(|p| vec![p])?
+                            .item
+                            .get("refs")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        list.retain(|r| {
+                            !remove.iter().any(|x| {
+                                let get = |k| x.get(k).and_then(Value::as_str).unwrap_or_default();
+                                edit::ref_is(doc, r, get("rel"), get("item"))
+                            })
+                        });
+                        for r in add {
+                            if !list.contains(&r) {
+                                list.push(r);
+                            }
+                        }
+                        let refs = if list.is_empty() {
+                            Value::Null
+                        } else {
+                            Value::Array(list)
+                        };
+                        fields.insert("refs".into(), refs);
+                    }
+                    edit::set(doc, &id, &fields).map(|()| None)
+                },
+            )
+        }
+        Command::Supersede {
+            file,
+            id,
+            text,
+            status,
+            set,
+            refs,
+            item,
+            output,
+            force,
+        } => {
+            let item = match item {
+                Some(json) => parse_item(&json),
+                None => item_fields(None, text, status, &set, &refs),
+            };
+            cmd.change(&file, output.as_deref(), force, item, |doc, mut item| {
+                item.retain(|_, v| !v.is_null());
+                if !item.contains_key("status") {
+                    if let Some(s) = edit::show(doc, &id)
+                        .ok()
+                        .and_then(|s| s.item.get("status").cloned())
+                    {
+                        item.insert("status".into(), s);
+                    }
+                }
+                edit::supersede(doc, &id, Value::Object(item)).map(Some)
+            })
+        }
         Command::Render {
             file,
             html,
@@ -568,6 +849,195 @@ where
     } else {
         1
     }
+}
+
+/// A value of `--set`: JSON if it starts with `[`, `{` or `"`, or is `true`,
+/// `false` or `null`. Any other value is text.
+fn option_value(text: &str) -> Result<Value, String> {
+    if text.starts_with(['[', '{', '"']) || matches!(text, "true" | "false" | "null") {
+        serde_json::from_str(text).map_err(|e| {
+            format!(
+                "{text} is not valid JSON: {e}. To set text that starts with [, {{ or \", quote it as a JSON string, such as '\"[draft] Block it.\"'"
+            )
+        })
+    } else {
+        Ok(Value::String(text.to_string()))
+    }
+}
+
+/// Links given as `REL:ID`, such as `resolves:Q1`.
+fn parse_refs(refs: &[String]) -> Result<Vec<Value>, String> {
+    refs.iter()
+        .map(|r| match r.split_once(':') {
+            Some((rel, id)) if !rel.is_empty() && !id.is_empty() => {
+                Ok(serde_json::json!({"item": id, "rel": rel}))
+            }
+            _ => Err(format!(
+                "{r} is not a link. Give it as REL:ID, such as resolves:Q1"
+            )),
+        })
+        .collect()
+}
+
+/// An item given as JSON with `--item`.
+fn parse_item(json: &str) -> Result<serde_json::Map<String, Value>, String> {
+    match serde_json::from_str(json) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Err("the item is not a JSON object".into()),
+        Err(e) => Err(format!("the item is not valid JSON: {e}")),
+    }
+}
+
+/// The fields of an item, from the options of add, edit and supersede.
+/// `FIELD=` with no value gives `null`, which removes the field.
+fn item_fields(
+    item_type: Option<String>,
+    text: Option<String>,
+    status: Option<String>,
+    set: &[String],
+    refs: &[String],
+) -> Result<serde_json::Map<String, Value>, String> {
+    let mut fields = serde_json::Map::new();
+    let refs = parse_refs(refs)?;
+    if !refs.is_empty() {
+        fields.insert("refs".into(), Value::Array(refs));
+    }
+    if let Some(t) = item_type {
+        fields.insert("type".into(), t.into());
+    }
+    if let Some(t) = text {
+        fields.insert("text".into(), t.into());
+    }
+    if let Some(s) = status {
+        fields.insert("status".into(), s.into());
+    }
+    for pair in set {
+        let Some((key, value)) = pair.split_once('=').filter(|(k, _)| !k.is_empty()) else {
+            return Err(format!("{pair} is not a field. Give it as FIELD=VALUE"));
+        };
+        let value = if value.is_empty() {
+            Value::Null
+        } else {
+            option_value(value)?
+        };
+        if fields.insert(key.to_string(), value).is_some() {
+            return Err(format!(
+                "{key} is given twice. Give each field once, with --set or with its own option"
+            ));
+        }
+    }
+    Ok(fields)
+}
+
+/// The file for the next version of a final document in `file`, and whether
+/// the name of `file` follows the convention `<name>-v<version>.<ext>`, such
+/// as `intent-v1.skopos.yaml`. If it does, the next file is
+/// `intent-v2.skopos.yaml`. If not, the next file adds `-v<version + 1>` to
+/// the name, as a suggestion.
+fn next_version_file(file: &Path, version: u64) -> (PathBuf, bool) {
+    let name = file
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let ext_at = [".skopos.json", ".skopos.yaml", ".skopos.yml"]
+        .iter()
+        .find(|e| name.len() > e.len() && name.to_ascii_lowercase().ends_with(*e))
+        .map(|e| name.len() - e.len())
+        .or_else(|| name.rfind('.'))
+        .unwrap_or(name.len());
+    let (stem, ext) = name.split_at(ext_at);
+    let (base, follows) = match stem.rsplit_once("-v") {
+        Some((base, n)) if n.parse::<u64>().ok() == Some(version) && !base.is_empty() => {
+            (base, true)
+        }
+        Some((base, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => (base, false),
+        _ => (stem, false),
+    };
+    (
+        file.with_file_name(format!("{base}-v{}{ext}", version + 1)),
+        follows,
+    )
+}
+
+/// The number of the first line of `original` with a word that `written`
+/// does not have, or `None` if every word of `original` is in `written`.
+/// Words are compared without case, as many times as they occur, so
+/// punctuation and layout, such as `*` for `-` or quotes, are not a loss,
+/// but any dropped text is: a note, a comment, a heading or a section.
+///
+/// Some words change without any loss, so they are not compared: numbers,
+/// which change when the reader gives a new item an ID and counts it in
+/// `id_counters`, and the markers `status: accepted` (the default, which the
+/// writer leaves out) and `new:` (an item with no ID yet).
+fn first_lost_line(original: &str, written: &str) -> Option<usize> {
+    let words = |line: &str| -> Vec<String> {
+        line.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty() && !w.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::to_lowercase)
+            .filter(|w| !matches!(w.as_str(), "status" | "accepted" | "new"))
+            .collect()
+    };
+    let mut have = std::collections::BTreeMap::<String, usize>::new();
+    for w in written.lines().flat_map(words) {
+        *have.entry(w).or_insert(0) += 1;
+    }
+    let mut short = None;
+    'lines: for (n, line) in original.lines().enumerate() {
+        for w in words(line) {
+            match have.get_mut(&w) {
+                Some(c) if *c > 0 => *c -= 1,
+                _ => {
+                    short = Some(n + 1);
+                    break 'lines;
+                }
+            }
+        }
+    }
+    // A word can be missing on a later line than the one that lost it, so
+    // name the first line that is in no line of `written`, if there is one.
+    let short = short?;
+    let lines: std::collections::BTreeSet<Vec<String>> = written.lines().map(words).collect();
+    let first = original
+        .lines()
+        .position(|l| !words(l).is_empty() && !lines.contains(&words(l)))
+        .map(|n| n + 1);
+    Some(first.filter(|f| *f <= short).unwrap_or(short))
+}
+
+/// Text on one line: each run of white space, line breaks included, becomes
+/// one space.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// One line for an item: ID, status, type and text.
+fn item_line(item: &Value) -> String {
+    let field = |k: &str| item.get(k).and_then(Value::as_str).unwrap_or("-");
+    let text = one_line(field("text"));
+    format!(
+        "{} {} {}: {}",
+        field("id"),
+        field("status"),
+        field("type"),
+        text
+    )
+}
+
+fn link_line(link: &edit::Link) -> String {
+    let mut line = format!("  {} {}", link.rel, link.id);
+    if let Some(a) = &link.artifact {
+        line.push_str(&format!(" in {a}"));
+    }
+    if let (Some(s), Some(t)) = (&link.status, &link.item_type) {
+        line.push_str(&format!(" {s} {t}"));
+    }
+    if let Some(a) = link.version {
+        line.push_str(&format!(" version {a}"));
+    }
+    if let Some(t) = &link.text {
+        line.push_str(&format!(": {}", one_line(t)));
+    }
+    line
 }
 
 /// The format of a file, from its name.
@@ -1842,6 +2312,282 @@ impl Commands<'_> {
             }
         }
         ok && total_open == 0
+    }
+
+    fn show(&mut self, file: &Path, ids: &[String], json: bool) -> bool {
+        let Some(doc) = self.read_valid(file) else {
+            return false;
+        };
+        let mut shown = Vec::new();
+        for id in ids {
+            match edit::show(&doc, id) {
+                Ok(s) => shown.push(s),
+                Err(p) => {
+                    self.report(file, &p);
+                    return false;
+                }
+            }
+        }
+        if json {
+            let mut text = serde_json::to_string_pretty(&shown).expect("items serialize");
+            text.push('\n');
+            return self.out(&text);
+        }
+        let mut text = String::new();
+        for s in &shown {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&item_line(&s.item));
+            text.push('\n');
+            for (k, v) in s.item.as_object().into_iter().flatten() {
+                if matches!(k.as_str(), "id" | "status" | "type" | "text" | "refs") {
+                    continue;
+                }
+                let v = match v {
+                    Value::String(t) => t.clone(),
+                    other => other.to_string(),
+                };
+                text.push_str(&format!("{k}: {v}\n"));
+            }
+            if !s.links_to.is_empty() {
+                text.push_str("links to:\n");
+                for l in &s.links_to {
+                    text.push_str(&link_line(l));
+                    text.push('\n');
+                }
+            }
+            if !s.linked_from.is_empty() {
+                text.push_str("linked from:\n");
+                for l in &s.linked_from {
+                    text.push_str(&link_line(l));
+                    text.push('\n');
+                }
+            }
+        }
+        self.out(&text)
+    }
+
+    /// [`Self::list`], after a check that each type and status of the filter
+    /// exists, so that a typo does not give an empty list.
+    fn list_checked(&mut self, file: &Path, filter: &edit::Filter, json: bool) -> bool {
+        for t in &filter.types {
+            if t.parse::<ItemType>().is_err() {
+                self.err(&format!(
+                    "{t} is not an item type, such as requirement, decision or open_question"
+                ));
+                return false;
+            }
+        }
+        for s in &filter.statuses {
+            if !matches!(s.as_str(), "proposed" | "accepted" | "rejected") {
+                self.err(&format!(
+                    "{s} is not a status: give proposed, accepted or rejected"
+                ));
+                return false;
+            }
+        }
+        self.list(file, filter, json)
+    }
+
+    fn list(&mut self, file: &Path, filter: &edit::Filter, json: bool) -> bool {
+        let Some(doc) = self.read_valid(file) else {
+            return false;
+        };
+        let items = edit::list(&doc, filter);
+        if json {
+            let mut text = serde_json::to_string_pretty(&items).expect("items serialize");
+            text.push('\n');
+            return self.out(&text);
+        }
+        let text: String = items.iter().map(|i| item_line(i) + "\n").collect();
+        self.out(&text)
+    }
+
+    /// Reads a Markdown file for a change. The change writes the whole file
+    /// again in the layout of the writer, so without `force` it is refused if
+    /// any text of the file would be lost: text that the reader ignores (each
+    /// has a warning), the section of material from other artifacts (10.7),
+    /// or a front matter with no artifact ID, which the reader makes up.
+    /// Layout alone, such as `*` for `-`, is not a loss.
+    fn read_markdown_losslessly(&mut self, file: &Path, force: bool) -> Option<Value> {
+        let text = match self.read_text(file) {
+            Ok(t) => t,
+            Err(p) => {
+                self.report(file, &p);
+                return None;
+            }
+        };
+        let name = file.file_name().and_then(|n| n.to_str());
+        let fill = self.host.fill();
+        let (doc, warnings) = match markdown::read_with(&text, name, &fill) {
+            Ok(r) => r,
+            Err(errors) => {
+                for e in &errors {
+                    self.report(file, &markdown_problem(e));
+                }
+                return None;
+            }
+        };
+        let mut lost: Vec<String> = warnings.iter().map(ToString::to_string).collect();
+        if let Some(line) = first_lost_line(&text, &markdown::write(&doc, &[])) {
+            lost.push(format!(
+                "line {line}: text on this line is not written again"
+            ));
+        }
+        if doc.get("id").and_then(Value::as_str) == Some(fill.artifact_id.as_str()) {
+            lost.push("the front matter has no artifact id, so each read makes a new artifact. Save the file as a data file first with skopos convert".into());
+        }
+        if force || lost.is_empty() {
+            return Some(doc);
+        }
+        for l in &lost {
+            self.err(&format!("{}: {l}", file.display()));
+        }
+        self.err(&format!(
+            "{}: not changed, because writing it again would lose the text above. Move notes into items, or give --force to write it anyway.",
+            file.display()
+        ));
+        None
+    }
+
+    /// Reads a JSON, YAML or Markdown document, makes a change to it and
+    /// writes it again, or to `output`. A final document never changes: a change to it
+    /// needs `output`, and gives its next version, as a draft. The ID that
+    /// the change gives, if any, goes to standard output.
+    fn change<T>(
+        &mut self,
+        file: &Path,
+        output: Option<&Path>,
+        force: bool,
+        input: Result<T, String>,
+        change: impl FnOnce(&mut Value, T) -> Result<Option<String>, Vec<Problem>>,
+    ) -> bool {
+        let input = match input {
+            Ok(i) => i,
+            Err(e) => {
+                self.err(&e);
+                return false;
+            }
+        };
+        let file_format = match format_of(file) {
+            Ok(f) => f,
+            Err(problem) => {
+                self.report(file, &problem);
+                return false;
+            }
+        };
+        let stored = match file_format {
+            FileFormat::Data(_) => match self.read(file) {
+                Ok((_, _, doc)) => doc,
+                Err(problem) => {
+                    self.report(file, &problem);
+                    return false;
+                }
+            },
+            FileFormat::Markdown => match self.read_markdown_losslessly(file, force) {
+                Some(doc) => doc,
+                None => return false,
+            },
+        };
+        let problems = check(&stored);
+        if !problems.is_empty() {
+            for p in &problems {
+                self.report(file, p);
+            }
+            self.err(&format!(
+                "{}: fix the {} first.",
+                file.display(),
+                plural(problems.len(), "problem")
+            ));
+            return false;
+        }
+        let mut doc = stored.clone();
+        let id = match change(&mut doc, input) {
+            Ok(id) => id,
+            Err(problems) => {
+                for p in &problems {
+                    self.report(file, p);
+                }
+                self.err(&format!("{}: not changed.", file.display()));
+                return false;
+            }
+        };
+        let format = match output.map(format_of) {
+            Some(Ok(f)) => f,
+            Some(Err(problem)) => {
+                self.report(output.expect("given"), &problem);
+                return false;
+            }
+            None => file_format,
+        };
+        let mut output = output.map(Path::to_path_buf);
+        if stored.get("status").and_then(Value::as_str) == Some("final") && output.is_none() {
+            let version = stored
+                .get("version")
+                .and_then(|v| {
+                    v.as_u64().or_else(|| {
+                        v.as_f64()
+                            .filter(|f| f.fract() == 0.0 && *f >= 0.0)
+                            .map(|f| f as u64)
+                    })
+                })
+                .unwrap_or(0);
+            let (next, follows) = next_version_file(file, version);
+            if !follows {
+                self.err(&format!(
+                    "{}: the document is final and never changes. Give -o FILE to write the change as its next version, such as -o {}.",
+                    file.display(),
+                    next.display()
+                ));
+                return false;
+            }
+            if self.host.exists(&next) {
+                self.err(&format!(
+                    "{}: the document is final and never changes, and its next version {} already exists. Change that file, or give -o FILE.",
+                    file.display(),
+                    next.display()
+                ));
+                return false;
+            }
+            output = Some(next);
+        }
+        let output = output.as_deref();
+        if stored.get("status").and_then(Value::as_str) == Some("final") {
+            let now = self.host.fill().now;
+            let out = output.expect("given");
+            if out == file {
+                self.err(&format!(
+                    "{}: the document is final and never changes. Give -o another file for its next version.",
+                    file.display()
+                ));
+                return false;
+            }
+            doc = markdown::next_version_at(&stored, &doc, &now);
+            if doc == stored {
+                self.err(&format!(
+                    "{}: no change: the content is the same, so no file is written",
+                    file.display()
+                ));
+                return true;
+            }
+            let what = match doc.get("version") {
+                Some(v) => format!("new draft version {v}"),
+                None => "new draft version".to_string(),
+            };
+            self.err(&format!("{}: {what}", out.display()));
+        }
+        let text = match format {
+            FileFormat::Data(f) => write(&doc, f),
+            FileFormat::Markdown => markdown::write(&doc, &[]),
+        };
+        if !self.write_file(output.unwrap_or(file), &text) {
+            return false;
+        }
+        match id {
+            Some(id) => self.out(&format!("{id}\n")),
+            None => true,
+        }
     }
 
     fn resolve(&mut self, file: &Path, id: &str) -> bool {

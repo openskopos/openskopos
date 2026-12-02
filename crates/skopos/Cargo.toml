@@ -1,7 +1,7 @@
 [package]
 name = "skopos"
-version = "0.3.2"
-description = "Command line tool for OpenSkopos documents: check, fmt, convert, import, ids, export, diff, history, trace, merge, compact, search and render"
+version = "0.3.3"
+description = "Command line tool for OpenSkopos documents: check, fmt, convert, import, ids, export, diff, history, trace, merge, conflicts, resolve, compact, search, show, list, add, edit, supersede and render"
 keywords = ["openskopos", "cli", "specification", "ai-agents"]
 categories = ["command-line-utilities", "development-tools"]
 readme = "README.md"
@@ -16,4 +16,4 @@ anstream = "1"
 clap = { version = "4", features = ["derive"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-skopos-core = { version = "0.3.2", path = "../skopos-core" }
+skopos-core = { version = "0.3.3", path = "../skopos-core" }
