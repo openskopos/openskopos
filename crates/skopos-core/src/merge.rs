@@ -203,6 +203,65 @@ fn push_ref(item: &mut Item, r: Value) {
     }
 }
 
+/// A three-way merge of the `refs` of one item: the refs of main, without
+/// the refs of the base that the other side removed, then the refs that the
+/// other side added. `other` has the other side's refs as they are in its
+/// document, and `rewritten` the same refs rewritten for the result, ref for
+/// ref. `None` if no ref is left.
+fn merge_refs(
+    base: Option<&Value>,
+    main: Option<&Value>,
+    other: Option<&Value>,
+    rewritten: Option<&Value>,
+) -> Option<Value> {
+    let list = |v: Option<&Value>| v.and_then(Value::as_array).cloned().unwrap_or_default();
+    let (base, main) = (list(base), list(main));
+    let (other, rewritten) = (list(other), list(rewritten));
+    let has = |list: &[Value], r: &Value| list.iter().any(|x| same_field("ref", Some(x), Some(r)));
+    let mut out: Vec<Value> = main
+        .iter()
+        .filter(|r| !(has(&base, r) && !has(&other, r)))
+        .cloned()
+        .collect();
+    for (r, new) in other.iter().zip(&rewritten) {
+        if !has(&base, r) && !has(&out, new) {
+            out.push(new.clone());
+        }
+    }
+    (!out.is_empty()).then_some(Value::Array(out))
+}
+
+/// The refs that make an item what it is: its `supersedes` and `resolves`
+/// refs and its critique `target`, as (relation, artifact, item).
+fn anchors(item: &Item) -> BTreeSet<(String, String, String)> {
+    let get = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let key = |rel: &str, r: &Value| (rel.to_string(), get(r, "artifact"), get(r, "item"));
+    let mut set: BTreeSet<_> = item
+        .get("refs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let rel = get(r, "rel");
+            matches!(rel.as_str(), "supersedes" | "resolves").then(|| key(&rel, r))
+        })
+        .collect();
+    if let Some(t) = item.get("target") {
+        set.insert(key("target", t));
+    }
+    set
+}
+
+/// Two added items are the same item only if they supersede, resolve or
+/// criticize the same items, and those items are in the base, so their IDs
+/// mean the same on both sides.
+fn same_anchors(m: &Item, o: &Item, in_base: impl Fn(&str) -> bool) -> bool {
+    let (a, b) = (anchors(m), anchors(o));
+    a == b
+        && a.iter()
+            .all(|(_, artifact, id)| !artifact.is_empty() || in_base(id))
+}
+
 /// The items of a document that supersede `id` and are not rejected.
 fn superseders<'a>(items: &[(&'a str, &Item)], id: &str) -> Vec<&'a str> {
     items
@@ -287,6 +346,29 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
                     other: id.to_string(),
                     by: PairedBy::Id,
                     similarity: None,
+                });
+            }
+        }
+        // Both sides added the same item: the same content apart from the ID
+        // and the refs. It is one item, not a new item and a copy.
+        let mut used = BTreeSet::new();
+        for (oid, o) in &o_items {
+            if b_by.contains_key(oid) {
+                continue;
+            }
+            let twin = m_items.iter().find(|(mid, m)| {
+                !b_by.contains_key(mid)
+                    && !used.contains(mid)
+                    && different_keys(m, o, &["id", "refs"]).is_empty()
+                    && same_anchors(m, o, |id| b_by.contains_key(id))
+            });
+            if let Some((mid, _)) = twin {
+                used.insert(*mid);
+                pairs.push(Pair {
+                    main: mid.to_string(),
+                    other: oid.to_string(),
+                    by: PairedBy::Text,
+                    similarity: Some(100),
                 });
             }
         }
@@ -446,12 +528,31 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
         let m = m_by[p.main.as_str()];
         let o = rewrite(o_by[p.other.as_str()], &new_ids);
         let mut item = m.clone();
-        let fields = match three_way.then(|| b_by[p.main.as_str()]) {
+        // An item that both sides added has no base: the base is the empty
+        // item, so each side's refs are additions.
+        let empty = Item::new();
+        let base = match three_way {
+            true => Some(b_by.get(p.main.as_str()).copied().unwrap_or(&empty)),
+            false => None,
+        };
+        let fields = match base {
             Some(b) => {
                 let keys: BTreeSet<&String> = b.keys().chain(m.keys()).chain(o.keys()).collect();
                 let mut fields = Vec::new();
                 for k in keys.into_iter().filter(|k| *k != "id") {
                     let (bv, mv, ov) = (b.get(k), m.get(k), o.get(k));
+                    if k == "refs" {
+                        // Refs are a set: keep what each side added, drop
+                        // what each side removed. They never conflict. What
+                        // the other side changed is judged on its refs as
+                        // they are in its document, before the rewrite.
+                        let original = o_by[p.other.as_str()].get(k);
+                        match merge_refs(bv, mv, original, ov) {
+                            Some(v) => item.insert(k.clone(), v),
+                            None => item.remove(k),
+                        };
+                        continue;
+                    }
                     if same_field(k, mv, ov) || same_field(k, bv, ov) {
                         continue;
                     }
@@ -1002,6 +1103,179 @@ mod tests {
         let m = merge(&main, &other, &options).unwrap();
         assert!(m.conflicts.is_empty());
         assert_eq!(m.doc["items"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn refs_that_both_sides_add_merge_without_a_conflict() {
+        let base = doc(
+            "pa_1",
+            1,
+            json!([
+                req("FR1", "Block it."),
+                req("FR2", "Warn."),
+                req("FR3", "Log.")
+            ]),
+        );
+        let with_refs = |refs: Value| {
+            let mut r = req("FR1", "Block it.");
+            r["refs"] = refs;
+            r
+        };
+        let mut b1 = base.clone();
+        b1["items"][0] = with_refs(json!([{"item": "FR3", "rel": "relates_to"}]));
+        // Main adds a ref to FR2; the other removes the ref to FR3 and adds one to FR2 and one to FR3 as depends_on.
+        let mut main = b1.clone();
+        main["items"][0] = with_refs(
+            json!([{"item": "FR3", "rel": "relates_to"}, {"item": "FR2", "rel": "refines"}]),
+        );
+        let mut other = b1.clone();
+        other["id"] = json!("pa_2");
+        other["items"][0] = with_refs(
+            json!([{"item": "FR2", "rel": "refines"}, {"item": "FR3", "rel": "depends_on"}]),
+        );
+        let options = Options {
+            base: Some(&b1),
+            ..Default::default()
+        };
+        let m = merge(&main, &other, &options).unwrap();
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        assert_eq!(
+            m.doc["items"][0]["refs"],
+            json!([{"item": "FR2", "rel": "refines"}, {"item": "FR3", "rel": "depends_on"}])
+        );
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn an_item_that_both_sides_add_is_one_item() {
+        let base = doc("pa_1", 1, json!([req("FR1", "Block it.")]));
+        // Both drafts add the same requirement, with the same new ID or a different one.
+        for other_id in ["FR2", "FR5"] {
+            let mut main = base.clone();
+            main["items"].as_array_mut().unwrap().push(json!(
+                {"id": "FR2", "type": "requirement", "text": "Warn the admin.", "status": "accepted",
+                 "refs": [{"item": "FR1", "rel": "refines"}]}));
+            let mut other = base.clone();
+            other["id"] = json!("pa_2");
+            other["items"].as_array_mut().unwrap().push(json!(
+                {"id": other_id, "type": "requirement", "text": "Warn the admin.", "status": "accepted"}));
+            other["items"].as_array_mut().unwrap().push(json!(
+                {"id": "D1", "type": "decision", "text": "Email.", "status": "accepted",
+                 "refs": [{"item": other_id, "rel": "refines"}]}));
+            let options = Options {
+                base: Some(&base),
+                ..Default::default()
+            };
+            let m = merge(&main, &other, &options).unwrap();
+            assert!(m.conflicts.is_empty());
+            let items = m.doc["items"].as_array().unwrap();
+            let ids: Vec<&str> = items.iter().map(|i| i["id"].as_str().unwrap()).collect();
+            assert_eq!(ids, ["FR1", "FR2", "D1"], "other ID {other_id}");
+            assert_eq!(items[1]["refs"], json!([{"item": "FR1", "rel": "refines"}]));
+            // The other's ref to its copy now points to the one item.
+            assert_eq!(items[2]["refs"][0]["item"], "FR2");
+        }
+        // The same text with a different decision is still two items.
+        let mut main = base.clone();
+        main["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(req("FR2", "Warn the admin."));
+        let mut other = base.clone();
+        other["id"] = json!("pa_2");
+        let mut changed = req("FR2", "Warn the admin.");
+        changed["priority"] = json!("must");
+        other["items"].as_array_mut().unwrap().push(changed);
+        let m = merge(
+            &main,
+            &other,
+            &Options {
+                base: Some(&base),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_ref_that_only_main_removed_stays_removed() {
+        let mut fr1 = req("FR1", "Block it.");
+        fr1["refs"] = json!([{"item": "FR2", "rel": "depends_on"}]);
+        let base = doc("pa_1", 1, json!([fr1, req("FR2", "Warn.")]));
+        let mut other = base.clone();
+        other["id"] = json!("pa_2");
+        let options = Options {
+            base: Some(&base),
+            ..Default::default()
+        };
+        // Main removes FR2 and the ref to it; the other changes nothing.
+        let mut main = base.clone();
+        main["items"] = json!([req("FR1", "Block it.")]);
+        let m = merge(&main, &other, &options).unwrap();
+        assert!(m.doc["items"][0].get("refs").is_none(), "{}", m.doc);
+        // Main supersedes FR2 and keeps the ref: it stays a local ref.
+        let mut main = base.clone();
+        let mut fr3 = req("FR3", "Warn twice.");
+        fr3["refs"] = json!([{"item": "FR2", "rel": "supersedes"}]);
+        main["items"][1] = fr3;
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(
+            m.doc["items"][0]["refs"],
+            json!([{"item": "FR2", "rel": "depends_on"}])
+        );
+    }
+
+    #[test]
+    fn added_items_that_resolve_different_items_stay_two_items() {
+        let base = doc(
+            "pa_1",
+            1,
+            json!([req("FR1", "Block it."), req("FR2", "Warn.")]),
+        );
+        let added = |id: &str, target: &str| {
+            let mut r = req(id, "Use email.");
+            r["refs"] = json!([{"item": target, "rel": "resolves"}]);
+            r
+        };
+        let mut main = base.clone();
+        main["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(added("FR3", "FR1"));
+        let mut other = base.clone();
+        other["id"] = json!("pa_2");
+        other["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(added("FR3", "FR2"));
+        let options = Options {
+            base: Some(&base),
+            ..Default::default()
+        };
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 4, "{}", m.doc);
+        // Critiques of the same item in another section are two items.
+        let critique = |section: &str| {
+            json!({"id": "CR1", "type": "critique", "text": "Too vague.", "status": "proposed",
+                   "severity": "minor", "category": "ambiguity", "evidence": [],
+                   "target": {"artifact": "pa_9", "version": 1, "item": "FR1", "section": section}})
+        };
+        let mut m2 = base.clone();
+        m2["items"].as_array_mut().unwrap().push(critique("Auth"));
+        let mut o2 = other.clone();
+        o2["items"].as_array_mut().unwrap().pop();
+        o2["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(critique("Billing"));
+        let m = merge(&m2, &o2, &options).unwrap();
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 4, "{}", m.doc);
+        // With the same anchor they are one item.
+        other["items"][2] = added("FR3", "FR1");
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 3, "{}", m.doc);
     }
 
     #[test]
