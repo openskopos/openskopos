@@ -36,8 +36,9 @@ if ! command -v wasm-bindgen > /dev/null 2>&1 ||
     mkdir -p "$dir"
     url=https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz
     echo "build.sh: downloading $url" >&2
-    curl -fsSL "$url" -o "$dir/$name.tar.gz"
-    curl -fsSL "$url.sha256sum" -o "$dir/$name.tar.gz.sha256sum"
+    # GitHub sometimes answers a download with an error; try again.
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "$url" -o "$dir/$name.tar.gz"
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "$url.sha256sum" -o "$dir/$name.tar.gz.sha256sum"
     expected=$(cut -d ' ' -f 1 < "$dir/$name.tar.gz.sha256sum")
     if command -v sha256sum > /dev/null 2>&1; then
       actual=$(sha256sum "$dir/$name.tar.gz" | cut -d ' ' -f 1)
