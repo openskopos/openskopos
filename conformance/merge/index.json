@@ -29,6 +29,18 @@
       "description": "Two drafts from the same input, with no base. Items of the same type with similar text pair: G1 with G1 (the same) and FR1 with FR2 (different, so a conflict). The other FR1 has no pair and comes in as FR2.",
       "conflicts": [{"kind": "changed", "main": "FR1", "other": "FR3", "fields": ["refs", "text"]}],
       "new": [["FR1", "FR2"], ["FR2", "FR3"]]
+    },
+    {
+      "case": "06-supersede-supersede",
+      "description": "Both documents remove FR1 and add a different FR3 that supersedes it. That is two changes of one item: both stay as proposed, FR3 of main and the item of the other document as FR4, which contradicts FR3. Its supersedes ref keeps FR1, the ID of the base.",
+      "conflicts": [{"kind": "changed", "main": "FR3", "other": "FR4", "fields": ["text"]}],
+      "new": [["FR3", "FR4"]]
+    },
+    {
+      "case": "07-supersede-split",
+      "description": "Main replaces FR1 with FR3. The other document splits FR1 into two items that supersede it. All three are one conflict: FR3 of main, and the items of the other document as FR4 and FR5, which each contradict FR3. Resolving with FR4 or FR5 accepts both and rejects FR3.",
+      "conflicts": [{"kind": "changed", "main": "FR3", "other": "FR4", "fields": ["text"]}, {"kind": "changed", "main": "FR3", "other": "FR5", "fields": ["text"]}],
+      "new": [["FR3", "FR4"], ["FR4", "FR5"]]
     }
   ]
 }

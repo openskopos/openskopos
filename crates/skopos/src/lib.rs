@@ -490,7 +490,9 @@ enum Command {
         force: bool,
     },
     /// Accept an item of an open conflict and reject the other item of its
-    /// pair. The file is written again.
+    /// pair. In a conflict with several items on a side, accept every item
+    /// on the side of this item and reject the others. The file is written
+    /// again.
     Resolve {
         /// A merged document, as JSON or YAML
         file: PathBuf,
@@ -1383,7 +1385,7 @@ impl Commands<'_> {
                                 problems.push(
                                     Problem::rule("", "open-conflict", format!("open conflict: {c}"))
                                         .with_hint(
-                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                            "Accept one side of each conflict with skopos resolve, or set status in the file.",
                                         ),
                                 );
                             }
@@ -1482,7 +1484,7 @@ impl Commands<'_> {
                                             format!("open conflict: {c}"),
                                         )
                                         .with_hint(
-                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                            "Accept one side of each conflict with skopos resolve, or set status in the file.",
                                         ),
                                     );
                                 }
@@ -2260,7 +2262,7 @@ impl Commands<'_> {
                     self.err(&format!("{}: no open conflicts.", file.display()));
                 } else {
                     self.err(&format!(
-                        "{}: {} open. Accept one item of each pair with skopos resolve, or set status in the file.",
+                        "{}: {} open. Accept one side of each conflict with skopos resolve, or set status in the file.",
                         file.display(),
                         plural(open.len(), "conflict")
                     ));
@@ -2304,7 +2306,7 @@ impl Commands<'_> {
             } else if total_open > 0 {
                 let with_open = results.iter().filter(|r| !r.conflicts.is_empty()).count();
                 self.err(&format!(
-                    "{} open in {} of {}. Accept one item of each pair with skopos resolve, or set status in the file.",
+                    "{} open in {} of {}. Accept one side of each conflict with skopos resolve, or set status in the file.",
                     plural(total_open, "conflict"),
                     with_open,
                     plural(files.len(), "file")
@@ -2600,11 +2602,18 @@ impl Commands<'_> {
         };
         match merge::resolve(&mut doc, id) {
             Ok(r) => {
+                let list = |first: &String, rest: &[String]| {
+                    std::iter::once(first)
+                        .chain(rest)
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
                 self.err(&format!(
                     "{}: accepted {}, rejected {}",
                     file.display(),
-                    r.accepted,
-                    r.rejected
+                    list(&r.accepted, &r.also_accepted),
+                    list(&r.rejected, &r.also_rejected)
                 ));
                 self.write_file(file, &write(&doc, format))
             }

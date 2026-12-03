@@ -294,7 +294,7 @@ export function createTools({ sk, limits, specText }) {
       name: "merge",
       title: "Merge two documents",
       description:
-        "Merge another document into main. Gives the next version of main as a draft, with each conflict as a pair of proposed items. Resolve conflicts with the resolve tool. Give `base`, the common earlier version, for a three-way merge.",
+        "Merge another document into main. Gives the next version of main as a draft, with the items of each conflict as proposed items. Resolve each conflict with the resolve tool, which accepts one side of it. Give `base`, the common earlier version, for a three-way merge.",
       inputSchema: {
         type: "object",
         properties: {
@@ -346,7 +346,7 @@ export function createTools({ sk, limits, specText }) {
     {
       name: "resolve",
       title: "Resolve a conflict",
-      description: "Accept the item with this ID and reject the other item of its open conflict. Gives the new document.",
+      description: "Accept the item with this ID and reject the other item of its open conflict. In a conflict with several items on a side, accept every item on the side of this item and reject the others. Gives the new document.",
       inputSchema: {
         type: "object",
         properties: { document: documentInput(), id: { type: "string", description: "The ID of the item to accept." }, output_format: outputFormatInput },
@@ -355,7 +355,8 @@ export function createTools({ sk, limits, specText }) {
       run(args) {
         const input = read(args.document, {});
         const r = core("The conflict cannot be resolved", () => sk.resolve(input.doc, String(args.id)));
-        return { content: [text(`Accepted ${r.accepted}, rejected ${r.rejected}.`), text(write(r.doc, args.output_format ?? input.format))] };
+        const all = (first, rest) => [first, ...(rest ?? [])].join(", ");
+        return { content: [text(`Accepted ${all(r.accepted, r.also_accepted)}, rejected ${all(r.rejected, r.also_rejected)}.`), text(write(r.doc, args.output_format ?? input.format))] };
       },
     },
     {
