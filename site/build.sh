@@ -35,9 +35,11 @@ abs_out=$(cd "$out" && pwd)
 )
 echo "site/tools -> /tools/"
 
-# The agent skill, for download at /skills/openskopos/SKILL.md. The page
+# The agent skill, for download at /skills/openskopos/SKILL.md. It lives in
+# the plugin folder (plugins/openskopos). The page
 # /docs/skill/ shows its text.
-cp -R skills "$out/skills"
+mkdir -p "$out/skills"
+cp -R plugins/openskopos/skills/openskopos "$out/skills/openskopos"
 
 # The diagrams of the documentation. The HTML pages inline them; the Markdown
 # copies link to them here.
@@ -90,6 +92,9 @@ crates/skopos-core/README.md|docs/rust|The skopos-core Rust library||Read, check
 npm/core/README.md|docs/javascript|The @openskopos/core npm package||Read, check, write, compare, merge and render OpenSkopos documents in Node and in browsers, with the reference implementation built to WebAssembly.
 npm/cli/README.md|docs/npm-cli|The @openskopos/cli npm package||The skopos command line tool for Node on every platform, with the same commands and output as the native tool.
 conformance/README.md|docs/conformance|Conformance cases||The documents that every OpenSkopos implementation must accept or reject, and the cases for Markdown, histories and merges.
+docs/support.md|support|Support||How to get help with OpenSkopos, the skopos tool and the MCP server, and how to report a bug or a security problem.
+docs/privacy.md|privacy|Privacy||Which data the openskopos.org website and the OpenSkopos MCP server handle, and why.
+docs/terms.md|terms|Terms of use||The terms of use of the openskopos.org website and the free OpenSkopos MCP server.
 $(echo "$guide_chapters" | while IFS='|' read -r gsrc gdir glabel gtitle gdesc; do
   [ -n "$gsrc" ] || continue
   printf '%s|%s|%s||%s\n' "$gsrc" "$gdir" "$gtitle" "$gdesc"
@@ -245,7 +250,7 @@ url() {
     [ -n "$source" ] || continue
     url "/$folder/" "$(lastmod "$source")"
   done
-  url /skills/openskopos/SKILL.md "$(lastmod skills/openskopos/SKILL.md)"
+  url /skills/openskopos/SKILL.md "$(lastmod plugins/openskopos/skills/openskopos/SKILL.md)"
   echo '</urlset>'
 } > "$out/sitemap.xml"
 echo "sitemap.xml: $(grep -c '<loc>' "$out/sitemap.xml") pages"

@@ -1,0 +1,14 @@
+{
+  "name": "openskopos",
+  "displayName": "OpenSkopos",
+  "description": "The OpenSkopos agent skill and the public OpenSkopos MCP server: write, check, compare and merge decision documents.",
+  "author": {
+    "name": "OpenSkopos",
+    "url": "https://openskopos.org"
+  },
+  "homepage": "https://openskopos.org/docs/skill/",
+  "repository": "https://github.com/openskopos/openskopos",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://openskopos.org/privacy/",
+  "keywords": ["openskopos", "specs", "decisions", "requirements", "mcp"]
+}

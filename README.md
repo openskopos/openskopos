@@ -155,7 +155,7 @@ edited by hand and read back.
 | `crates/` | The reference implementation in Rust: the library [`skopos-core`](crates/skopos-core/README.md), the command line tool [`skopos`](crates/skopos/README.md) and the WebAssembly build [`skopos-wasm`](crates/skopos-wasm/README.md) |
 | `npm/` | The npm packages [`@openskopos/core`](npm/core/README.md) and [`@openskopos/cli`](npm/cli/README.md), from the WebAssembly build |
 | `mcp/` | The [MCP server](mcp/README.md) |
-| `skills/` | The [agent skill](skills/openskopos/SKILL.md) |
+| `plugins/` | The plugin for Claude, ChatGPT and Codex: the [agent skill](plugins/openskopos/skills/openskopos/SKILL.md) and the MCP server ([plugins/openskopos](plugins/openskopos/README.md)) |
 | `site/` | The website at [openskopos.org](https://openskopos.org) |
 | `brand/` | The logo and the brand rules ([BRAND.md](brand/BRAND.md)) |
 

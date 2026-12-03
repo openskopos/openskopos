@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openskopos": {
+      "type": "http",
+      "url": "https://mcp.openskopos.org/mcp"
+    }
+  }
+}

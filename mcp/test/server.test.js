@@ -173,3 +173,13 @@ test("the server and its tools name the logo on the origin the client used", asy
   assert.equal(image.headers.get("content-type"), "image/png");
   assert.deepEqual(new Uint8Array(await image.arrayBuffer()), png);
 });
+
+test("serves the OpenAI domain check token only when it is set", async () => {
+  const url = "https://mcp.example/.well-known/openai-apps-challenge";
+  assert.equal((await server().handle(new Request(url))).status, 404);
+
+  const res = await server({ OPENAI_APPS_CHALLENGE: "tok_123abc\n" }).handle(new Request(url));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /^text\/plain/);
+  assert.equal(await res.text(), "tok_123abc");
+});
