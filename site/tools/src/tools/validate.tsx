@@ -2,7 +2,7 @@
 // text, and convert a valid document to the other formats.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Editor, type EditorHandle } from "../editor";
-import { describePath, detectFormat, fileName, formatLabel, formatMime, formats, write, type Format, type Mark } from "../doc";
+import { describePath, detectFormat, fileName, nameFor, formatLabel, formatMime, formats, write, type Format, type Mark } from "../doc";
 import { readShared, shareUrl } from "../share";
 import { schemaInfo } from "../schema";
 import type { Go, Handoff } from "../nav";
@@ -139,7 +139,7 @@ export function Validate({ go, incoming }: { go: Go; incoming?: Handoff }) {
             {result?.doc && verdict === "valid" && <Actions doc={result.doc} format={format} file={file} go={go} />}
             {result?.doc && verdict === "invalid" && (
               <div class="row wrap section">
-                <button type="button" class="btn ghost" onClick={() => go("author", { name: file.name, text: file.text })}>
+                <button type="button" class="btn ghost" onClick={() => go("author", { name: nameFor(file.name, format, result.doc), text: file.text })}>
                   Fix in Author
                 </button>
               </div>
@@ -214,13 +214,13 @@ function Actions({ doc, format, file, go }: { doc: Document; format: Format; fil
   return (
     <div class="actions section">
       <div class="row wrap">
-        <button type="button" class="btn" onClick={() => go("author", { name: file.name, text: file.text })}>
+        <button type="button" class="btn" onClick={() => go("author", { name: nameFor(file.name, format, doc), text: file.text })}>
           Edit in Author
         </button>
-        <button type="button" class="btn ghost" onClick={async () => copy(await shareUrl(file), "Link copied. The document is in the link, not on a server.")}>
+        <button type="button" class="btn ghost" onClick={async () => copy(await shareUrl({ name: nameFor(file.name, format, doc), text: file.text }), "Link copied. The document is in the link, not on a server.")}>
           Share
         </button>
-        <button type="button" class="btn ghost" onClick={() => go("agent-file", { name: file.name, text: file.text })}>
+        <button type="button" class="btn ghost" onClick={() => go("agent-file", { name: nameFor(file.name, format, doc), text: file.text })}>
           Make an agent file
         </button>
       </div>

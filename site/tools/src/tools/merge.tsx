@@ -249,7 +249,7 @@ export function Merge({ go }: { go: Go; incoming?: Handoff }) {
               <Menu
                 items={[
                   { label: "Copy summary", run: () => copy(core.mergeText(a!.doc!, b!.doc!, { base: baseDoc })) },
-                  { label: "Edit in Author", run: () => go("author", { name, text: write(settled, "yaml") }) },
+                  { label: "Edit in Author", run: () => go("author", { name: fileName(settled, "yaml"), text: write(settled, "yaml") }) },
                 ]}
               />
               <button type="button" class="btn small" disabled={!done} onClick={() => download(name, write(settled, "json"), formatMime.json)}>

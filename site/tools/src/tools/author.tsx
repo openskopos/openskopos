@@ -56,8 +56,11 @@ export function Author({ go, incoming }: { go: Go; incoming?: Handoff }) {
   const [storedView, setView] = useStored<View>("author:view", "both");
   const view: View = narrow && storedView === "both" ? "cards" : storedView;
   const [src, setSrc] = useStored<Source>("author:source", { name: "", format: "yaml", text: "" });
-  const [doc, setDoc] = useState<Document | undefined>(() => (src.text ? read(src.text, src.format, mdSession()).doc : undefined));
-  const [readErrors, setReadErrors] = useState<Mark[]>([]);
+  // The stored text, read again after a reload: with its file name, which
+  // can give a Markdown document its kind, and with its read errors.
+  const [restored] = useState(() => (src.text ? read(src.text, src.format, { ...mdSession(), filename: src.name }) : undefined));
+  const [doc, setDoc] = useState<Document | undefined>(restored?.doc);
+  const [readErrors, setReadErrors] = useState<Mark[]>(restored && !restored.doc ? restored.marks : []);
   const [selected, setSelectedRaw] = useState<number | null>(null);
   /** The item that was just added and not touched yet: no error on it until its card closes. */
   const [pristine, setPristine] = useState<number | null>(null);

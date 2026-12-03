@@ -65,3 +65,26 @@ test("a JSON syntax error is marked at its line", () => {
   expect(r.doc).toBeUndefined();
   expect(text.slice(0, r.marks[0].from).split("\n").length).toBe(2);
 });
+
+describe("format detection", () => {
+  test("the name decides when the text agrees or is ambiguous", () => {
+    expect(detectFormat('{"id": "pa_1"}', "a.skopos.json")).toBe("json");
+    expect(detectFormat("id: pa_1\n", "a.skopos.yaml")).toBe("yaml");
+    expect(detectFormat("", "a.skopos.json")).toBe("json");
+    expect(detectFormat("---\nid: pa_1\n---\n\n# Title\n", "SPEC.md")).toBe("markdown");
+    expect(detectFormat("---\nid: pa_1\n---\n", "SPEC.md")).toBe("markdown");
+    expect(detectFormat("---\nid: pa_1\n---\n")).toBe("yaml");
+  });
+  test("the text decides when a name is left over from another format", () => {
+    expect(detectFormat("id: pa_1\nversion: 1\n", "spec.skopos.json")).toBe("yaml");
+    expect(detectFormat("---\nid: pa_1\n---\n\n# Title\n", "spec.skopos.json")).toBe("markdown");
+    expect(detectFormat('{"id": "pa_1"}', "spec.skopos.yaml")).toBe("json");
+    expect(detectFormat('{"id": "pa_1"}', "SPEC.md")).toBe("json");
+    expect(detectFormat("# Plan downgrades\n\n## Goal\n", "spec.skopos.yaml")).toBe("markdown");
+    expect(detectFormat("id: pa_1\nkind: spec\n", "SPEC.md")).toBe("yaml");
+  });
+  test("a YAML comment with keys stays YAML", () => {
+    expect(detectFormat("# Agent rules\nid: pa_1\nkind: agent_rules\n")).toBe("yaml");
+    expect(detectFormat("# Agent rules\nid: pa_1\n", "rules.skopos.yaml")).toBe("yaml");
+  });
+});
