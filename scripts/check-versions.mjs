@@ -7,6 +7,8 @@
 // - The major and minor numbers of that version are the format version that
 //   skopos-core reads and writes (the version in its SCHEMA_URL). For
 //   example, the packages for format 0.2 are 0.2.0, 0.2.1 and so on.
+// - mcp/server.json, the MCP Registry entry of the MCP server, has the
+//   version of @openskopos/core that the server depends on.
 // - The format version has its specification in spec/x.y/, its schema in
 //   schema/artifact/x.y.json with that URL as $id, the same schema in
 //   skopos-core, and a section in spec/CHANGELOG.md and in RELEASES.md.
@@ -78,6 +80,11 @@ if (!new RegExp(`^## ${format.replace(".", "\\.")} `, "m").test(read("spec/CHANG
 }
 if (!read("RELEASES.md").split("\n").includes(`## ${format}`)) {
   fail(`RELEASES.md has no section "## ${format}".`);
+}
+const mcpCore = JSON.parse(read("mcp/package.json")).dependencies["@openskopos/core"];
+const mcpServer = JSON.parse(read("mcp/server.json")).version;
+if (mcpServer !== mcpCore) {
+  fail(`mcp/server.json: version is ${mcpServer}, but the MCP server depends on @openskopos/core ${mcpCore}. They must be the same.`);
 }
 if (ok) {
   console.log(`All packages have version ${version}, for format ${format}.`);

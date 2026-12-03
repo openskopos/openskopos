@@ -77,6 +77,17 @@ in it. Upload it as a standalone Bunny Edge Script.
 To go back to an earlier version, publish an earlier release from the
 script's Deployments page.
 
+## MCP Registry
+
+`server.json` lists the public server in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.openskopos/openskopos`. Its `version` is the version of
+`@openskopos/core` in `package.json`, and the versions check in CI fails when
+they differ. So when you move the server to a new version of
+`@openskopos/core`, change `version` in `server.json` in the same commit.
+After the deploy, the "Deploy MCP server" workflow publishes the new version
+to the registry. It signs in with GitHub Actions OIDC and needs no secret.
+
 ## Settings
 
 Environment variables. The defaults are for the public server.
