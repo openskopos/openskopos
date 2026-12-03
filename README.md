@@ -115,6 +115,9 @@ In Claude Code, install both as one plugin:
 /plugin install openskopos@openskopos
 ```
 
+To get new versions of the skill, turn on auto-update for the `openskopos`
+marketplace under `/plugin` > Marketplaces (see [docs/skill.md](docs/skill.md)).
+
 For Codex, Amp, Cursor, GitHub Copilot, Gemini CLI and other agents that read
 skills:
 

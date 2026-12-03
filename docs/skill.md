@@ -47,6 +47,34 @@ plugin:
 /plugin install openskopos@openskopos
 ```
 
+The plugin has no fixed version: each commit to this repository is a new
+version. Claude Code updates plugins from other marketplaces only when you
+ask, so turn on auto-update for the `openskopos` marketplace under
+`/plugin` > Marketplaces, or update by hand:
+
+```bash
+claude plugin marketplace update openskopos
+claude plugin update openskopos@openskopos
+```
+
+To give a whole team the plugin with auto-update, commit this to
+`.claude/settings.json` in the project:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "openskopos": {
+      "source": { "source": "github", "repo": "openskopos/openskopos" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": { "openskopos@openskopos": true }
+}
+```
+
+The MCP server is remote, so it is always the newest version. Only the skill
+text comes from the installed copy.
+
 ## MCP server
 
 If your agent cannot install the `skopos` tool or run a shell, connect it to
