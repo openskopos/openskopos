@@ -478,7 +478,12 @@ export interface OpenConflict {
 export interface ResolveResult {
   doc: Document;
   accepted: string;
+  /** The first item that was rejected. */
   rejected: string;
+  /** The other items accepted with `accepted`, when its side of the conflict has more than one item. */
+  also_accepted?: string[];
+  /** The other items that were rejected. */
+  also_rejected?: string[];
 }
 
 /** Options for `renderHtml`. */
@@ -1199,7 +1204,8 @@ pub fn conflicts(
 }
 
 /// Accepts the item with this ID and rejects the other item of its open
-/// conflict. Throws a `SkoposError` if the item is not in an open conflict.
+/// conflict. In a conflict with several items on a side, it accepts every
+/// item on the side of this item and rejects the others. Throws a `SkoposError` if the item is not in an open conflict.
 /// Does not change the document that you give to it.
 #[wasm_bindgen(unchecked_return_type = "ResolveResult")]
 pub fn resolve(
@@ -1211,13 +1217,12 @@ pub fn resolve(
     #[derive(Serialize)]
     struct ResolveResult<'a> {
         doc: &'a Value,
-        accepted: &'a str,
-        rejected: &'a str,
+        #[serde(flatten)]
+        resolved: &'a skopos_core::merge::Resolved,
     }
     Ok(to_js(&ResolveResult {
         doc: &doc,
-        accepted: &r.accepted,
-        rejected: &r.rejected,
+        resolved: &r,
     }))
 }
 

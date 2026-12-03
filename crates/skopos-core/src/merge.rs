@@ -15,6 +15,10 @@
 //!   and a `contradicts` ref to the item of main. To resolve the conflict,
 //!   the team accepts one item and rejects the other ([`resolve`]). The
 //!   rejected item stays in the record.
+//! - Superseding an item is a change of it. When both sides superseded an
+//!   item in different ways, with one or more items each, or one side
+//!   changed it and the other superseded it, all the items involved are one
+//!   conflict, and resolve accepts the items of one side.
 //!
 //! The function pairs the items of the two documents in one of three ways:
 //!
@@ -260,6 +264,17 @@ fn same_anchors(m: &Item, o: &Item, in_base: impl Fn(&str) -> bool) -> bool {
     a == b
         && a.iter()
             .all(|(_, artifact, id)| !artifact.is_empty() || in_base(id))
+}
+
+/// A conflict about an item of the base and what replaced it, in [`merge`].
+struct Group {
+    kind: ConflictKind,
+    /// The ID of the item in the base.
+    base: String,
+    /// IDs in the result.
+    main: Vec<String>,
+    /// As (ID in the result, ID in the other document).
+    other: Vec<(String, String)>,
 }
 
 /// The items of a document that supersede `id` and are not rejected.
@@ -581,63 +596,92 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
         merged.insert(p.main.as_str(), (item, fields));
     }
     let mut renamed = Vec::new();
-    // The other items that supersede an item that main changed and the
-    // other removed, as other ID -> main ID.
-    let mut removed_in_other: Vec<(&str, Option<String>)> = Vec::new();
-    let mut contradicts: BTreeMap<String, String> = BTreeMap::new();
+    // Conflicts about an item of the base and what replaced it. Each is a
+    // group of items of main and items of the other document that cannot
+    // all be in force. All of them are proposed, each item of the other
+    // document contradicts each item of main, and resolve accepts one side.
+    // An item that both documents have, which one side linked as the
+    // replacement and the other did not, is a change of that item: its
+    // version in the other document comes in as a copy on the other side,
+    // and the item of main joins the main side.
+    let mut groups: Vec<Group> = Vec::new();
+    // Items of the other document that come in as such copies.
+    let mut copies: Vec<String> = Vec::new();
+    // The supersedes refs that the other document added to an item of main
+    // in a group, as (main ID, base ID): the item of main keeps its version.
+    let mut strip: Vec<(String, String)> = Vec::new();
     if three_way {
-        for (id, m) in &m_items {
-            if b_by.contains_key(id) && !o_by.contains_key(id) && changed_since_base(m, id) {
-                let by = superseders(&o_items, id)
-                    .first()
-                    .and_then(|s| result_id(s, &new_ids));
-                if let Some(by) = &by {
-                    contradicts.insert(by.clone(), id.to_string());
+        for (x, _) in &b_items {
+            let ms = superseders(&m_items, x);
+            let os = superseders(&o_items, x);
+            // The superseders that the two documents do not share.
+            let m_extra: Vec<&str> = ms
+                .iter()
+                .copied()
+                .filter(|m| other_of.get(m).is_none_or(|o| !os.contains(o)))
+                .collect();
+            let o_extra: Vec<&str> = os
+                .iter()
+                .copied()
+                .filter(|o| main_of.get(o).is_none_or(|m| !ms.contains(m)))
+                .collect();
+            let (kind, main_side, other_side) = match (m_by.get(x), o_by.contains_key(x)) {
+                (None, false) if !m_extra.is_empty() && !o_extra.is_empty() => {
+                    (ConflictKind::Changed, m_extra, o_extra)
                 }
-                removed_in_other.push((id, by));
-            }
-        }
-    }
-    // Both sides superseded an item of the base, with different items. That
-    // is two changes of one item, so the two new items are a conflict, as
-    // (main ID, other ID in the result, base ID, fields). If the two new
-    // items are the same, they paired above and are one item. Each item is
-    // in one conflict at most, because resolve rejects one item for the
-    // item it accepts. Only the first superseder of each side is compared.
-    let mut both_superseded: Vec<(String, String, String, Vec<String>)> = Vec::new();
-    if three_way {
-        for (id, _) in &b_items {
-            if m_by.contains_key(id) || o_by.contains_key(id) {
-                continue;
-            }
-            let (Some(m_sup), Some(o_sup)) = (
-                superseders(&m_items, id).first().copied(),
-                superseders(&o_items, id).first().copied(),
-            ) else {
-                continue;
+                (Some(m), false) if changed_since_base(m, x) => {
+                    (ConflictKind::RemovedInOther, vec![*x], os)
+                }
+                (None, true) if readded.contains(x) => (ConflictKind::RemovedInMain, ms, vec![]),
+                _ => continue,
             };
-            if main_of.contains_key(o_sup)
-                || contradicts.values().any(|m| m == m_sup)
-                || both_superseded.iter().any(|(m, ..)| m == m_sup)
-            {
-                continue;
-            }
-            let Some(by) = new_ids.get(o_sup) else {
-                continue;
+            let mut g = Group {
+                kind,
+                base: x.to_string(),
+                main: Vec::new(),
+                other: Vec::new(),
             };
-            if contradicts.contains_key(by) {
-                continue;
+            if kind == ConflictKind::RemovedInMain {
+                g.other.push((x.to_string(), x.to_string()));
             }
-            contradicts.insert(by.clone(), m_sup.to_string());
-            let fields = different_keys(m_by[m_sup], &rewrite(o_by[o_sup], &new_ids), &["id"]);
-            both_superseded.push((m_sup.to_string(), by.clone(), id.to_string(), fields));
+            let mut copy = |o: &str,
+                            g: &mut Group,
+                            new_ids: &mut BTreeMap<String, String>|
+             -> Result<(), Problem> {
+                if !new_ids.contains_key(o) {
+                    give_id(o, new_ids)?;
+                    copies.push(o.to_string());
+                }
+                g.other.push((new_ids[o].clone(), o.to_string()));
+                Ok(())
+            };
+            for m in main_side {
+                g.main.push(m.to_string());
+                if let Some(o) = other_of.get(m) {
+                    copy(o, &mut g, &mut new_ids)?;
+                }
+            }
+            for o in other_side {
+                match main_of.get(o) {
+                    Some(p) => {
+                        g.main.push(p.to_string());
+                        strip.push((p.to_string(), x.to_string()));
+                        copy(o, &mut g, &mut new_ids)?;
+                    }
+                    None => g.other.push((new_ids[o].clone(), o.to_string())),
+                }
+            }
+            let mut seen = BTreeSet::new();
+            g.main.retain(|m| seen.insert(m.clone()));
+            let mut seen = BTreeSet::new();
+            g.other.retain(|(o, _)| seen.insert(o.clone()));
+            groups.push(g);
         }
     }
 
     // Build the items of the result.
     let mut out: Vec<Item> = Vec::new();
     let mut conflicts = Vec::new();
-    let removed_main: BTreeSet<&str> = removed_in_other.iter().map(|(id, _)| *id).collect();
     for (id, m) in &m_items {
         if let Some((item, fields)) = merged.get(id) {
             let o_id = other_of[id];
@@ -670,25 +714,11 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
             continue;
         }
         if three_way && b_by.contains_key(id) && !o_by.contains_key(id) {
-            if !removed_main.contains(id) {
+            if !groups.iter().any(|g| g.main == [*id]) {
                 // The other document removed it, and main did not change it.
                 continue;
             }
-            let mut mine = (*m).clone();
-            mine.insert("status".into(), "proposed".into());
-            out.push(mine);
-            let by = removed_in_other
-                .iter()
-                .find(|(r, _)| r == id)
-                .and_then(|(_, by)| by.clone());
-            conflicts.push(Conflict {
-                kind: ConflictKind::RemovedInOther,
-                main: Some(id.to_string()),
-                other: by,
-                fields: Vec::new(),
-                text_spans: None,
-                base_text: None,
-            });
+            out.push((*m).clone());
             continue;
         }
         out.push((*m).clone());
@@ -701,24 +731,8 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
         }
         if readded.contains(id) {
             let mut theirs = rewrite(o, &new_ids);
-            theirs.insert("status".into(), "proposed".into());
             push_ref(&mut theirs, other_ref(id, "derived_from"));
-            let by = superseders(&m_items, id).first().map(|s| s.to_string());
-            if let Some(by) = &by {
-                push_ref(&mut theirs, json!({"item": by, "rel": "contradicts"}));
-                if let Some(y) = out.iter_mut().find(|i| str_of(i, "id") == by) {
-                    y.insert("status".into(), "proposed".into());
-                }
-            }
             out.push(theirs);
-            conflicts.push(Conflict {
-                kind: ConflictKind::RemovedInMain,
-                main: by,
-                other: Some(id.to_string()),
-                fields: Vec::new(),
-                text_spans: None,
-                base_text: None,
-            });
             continue;
         }
         let Some(new) = new_ids.get(*id) else {
@@ -727,30 +741,90 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
         let mut theirs = rewrite(o, &new_ids);
         theirs.insert("id".into(), Value::String(new.clone()));
         push_ref(&mut theirs, other_ref(id, "derived_from"));
-        if let Some(main_id) = contradicts.get(new) {
-            theirs.insert("status".into(), "proposed".into());
-            push_ref(&mut theirs, json!({"item": main_id, "rel": "contradicts"}));
-        }
         out.push(theirs);
         renamed.push(Renamed {
             from: id.to_string(),
             to: new.clone(),
         });
     }
-    for (main_id, other_id, base_id, fields) in &both_superseded {
-        if let Some(m) = out.iter_mut().find(|i| str_of(i, "id") == main_id) {
-            m.insert("status".into(), "proposed".into());
+    for (p, x) in &strip {
+        if let Some(item) = out.iter_mut().find(|i| str_of(i, "id") == p) {
+            if let Some(Value::Array(refs)) = item.get_mut("refs") {
+                refs.retain(|r| {
+                    !(r["item"] == x.as_str()
+                        && r.get("rel").and_then(Value::as_str) == Some("supersedes")
+                        && r.get("artifact").is_none())
+                });
+                if refs.is_empty() {
+                    item.remove("refs");
+                }
+            }
         }
-        conflicts.push(Conflict {
-            kind: ConflictKind::Changed,
-            main: Some(main_id.clone()),
-            other: Some(other_id.clone()),
-            fields: fields.clone(),
-            text_spans: None,
-            base_text: b_by
-                .get(base_id.as_str())
-                .map(|b| str_of(b, "text").to_string()),
+    }
+    for o in &copies {
+        let new = new_ids[o].clone();
+        let mut theirs = rewrite(o_by[o.as_str()], &new_ids);
+        theirs.insert("id".into(), Value::String(new.clone()));
+        push_ref(&mut theirs, other_ref(o, "derived_from"));
+        let at = out
+            .iter()
+            .position(|i| str_of(i, "id") == main_of[o.as_str()])
+            .map_or(out.len(), |i| i + 1);
+        out.insert(at, theirs);
+        renamed.push(Renamed {
+            from: o.clone(),
+            to: new,
         });
+    }
+    let set_proposed = |out: &mut Vec<Item>, id: &str| {
+        if let Some(i) = out.iter_mut().find(|i| str_of(i, "id") == id) {
+            i.insert("status".into(), "proposed".into());
+        }
+    };
+    for g in &groups {
+        for m in &g.main {
+            set_proposed(&mut out, m);
+        }
+        for (o, _) in &g.other {
+            set_proposed(&mut out, o);
+            if let Some(i) = out.iter_mut().find(|i| str_of(i, "id") == o) {
+                for m in &g.main {
+                    push_ref(i, json!({"item": m, "rel": "contradicts"}));
+                }
+            }
+        }
+        let base_text = b_by
+            .get(g.base.as_str())
+            .map(|b| str_of(b, "text").to_string());
+        let conflict = |main: Option<&String>, other: Option<&(String, String)>| {
+            let fields = match (g.kind, main, other) {
+                (ConflictKind::Changed, Some(m), Some((_, o))) => different_keys(
+                    m_by[m.as_str()],
+                    &rewrite(o_by[o.as_str()], &new_ids),
+                    &["id"],
+                ),
+                _ => Vec::new(),
+            };
+            Conflict {
+                kind: g.kind,
+                main: main.cloned(),
+                other: other.map(|(o, _)| o.clone()),
+                fields,
+                text_spans: None,
+                base_text: base_text.clone(),
+            }
+        };
+        match (g.main.is_empty(), g.other.is_empty()) {
+            (_, true) => conflicts.push(conflict(g.main.first(), None)),
+            (true, _) => conflicts.push(conflict(None, g.other.first())),
+            _ => {
+                for m in &g.main {
+                    for o in &g.other {
+                        conflicts.push(conflict(Some(m), Some(o)));
+                    }
+                }
+            }
+        }
     }
     renamed.sort_by_key(|r| o_items.iter().position(|(id, _)| *id == r.from));
     let text_in_out = |id: &Option<String>| {
@@ -1041,23 +1115,56 @@ pub fn conflicts(doc: &Value) -> Vec<OpenConflict> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resolved {
     pub accepted: String,
+    /// The first item that was rejected.
     pub rejected: String,
+    /// The other items that were accepted with `accepted`, when its conflict
+    /// has more than one item on its side.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_accepted: Vec<String>,
+    /// The other items that were rejected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_rejected: Vec<String>,
 }
 
 /// Resolves an open conflict: accepts the item with this ID and rejects the
-/// other item of its pair. Returns an error if the item is not in an open
-/// conflict ([`conflicts`]).
+/// other item of its pair. When the item is in a group of conflicts, such as
+/// two documents that replaced one item with several items, it accepts every
+/// item on the side of this item and rejects every item on the other side.
+/// Returns an error if the item is not in an open conflict ([`conflicts`]).
 pub fn resolve(doc: &mut Value, id: &str) -> Result<Resolved, Problem> {
     let open = conflicts(doc);
-    let Some(c) = open.iter().find(|c| c.main == id || c.other == id) else {
+    if !open.iter().any(|c| c.main == id || c.other == id) {
         return Err(Problem::new("", format!("{id} is not in an open conflict")));
-    };
-    let rejected = if c.main == id { &c.other } else { &c.main }.clone();
+    }
+    // The group: the open conflicts linked to this item, side by side.
+    let (mut mine, mut theirs) = (vec![id.to_string()], Vec::<String>::new());
+    let mut todo = vec![id.to_string()];
+    while let Some(x) = todo.pop() {
+        let on_my_side = mine.contains(&x);
+        for c in &open {
+            let other = match (c.main == x, c.other == x) {
+                (true, _) => &c.other,
+                (_, true) => &c.main,
+                _ => continue,
+            };
+            let side = if on_my_side { &mut theirs } else { &mut mine };
+            if !side.contains(other) {
+                side.push(other.clone());
+                todo.push(other.clone());
+            }
+        }
+    }
+    if let Some(both) = mine.iter().find(|m| theirs.contains(m)) {
+        return Err(Problem::new(
+            "",
+            format!("{both} is on both sides of the conflict of {id}: set the status of its items in the file"),
+        ));
+    }
     if let Some(items) = doc.get_mut("items").and_then(Value::as_array_mut) {
         for item in items {
             let status = match item.get("id").and_then(Value::as_str) {
-                Some(i) if i == id => "accepted",
-                Some(i) if i == rejected => "rejected",
+                Some(i) if mine.iter().any(|m| m == i) => "accepted",
+                Some(i) if theirs.iter().any(|t| t == i) => "rejected",
                 _ => continue,
             };
             item["status"] = Value::String(status.to_string());
@@ -1065,7 +1172,9 @@ pub fn resolve(doc: &mut Value, id: &str) -> Result<Resolved, Problem> {
     }
     Ok(Resolved {
         accepted: id.to_string(),
-        rejected,
+        rejected: theirs[0].clone(),
+        also_accepted: mine[1..].to_vec(),
+        also_rejected: theirs[1..].to_vec(),
     })
 }
 
@@ -1218,32 +1327,185 @@ mod tests {
         fr3["status"] = json!("rejected");
         let other = doc("pa_2", 1, json!([fr3, req("FR2", "Keep.")]));
         assert!(merge(&main, &other, &options).unwrap().conflicts.is_empty());
-        // One item of the other supersedes FR1 and FR2, which main superseded
-        // with two items: one conflict, so that resolve leaves nothing open.
+    }
+
+    /// The statuses of a merged document, as "ID:status" in the order of the
+    /// items.
+    fn statuses(doc: &Value) -> Vec<String> {
+        doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| {
+                format!(
+                    "{}:{}",
+                    i["id"].as_str().unwrap(),
+                    i["status"].as_str().unwrap()
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn several_superseders_are_one_conflict_that_resolve_settles_by_side() {
+        let base = doc("pa_1", 1, json!([req("FR1", "Old."), req("FR2", "Keep.")]));
+        let options = Options {
+            base: Some(&base),
+            ..Default::default()
+        };
+        let sup = |id: &str, text: &str, of: &[&str]| {
+            let mut r = req(id, text);
+            r["refs"] = of
+                .iter()
+                .map(|x| json!({"item": x, "rel": "supersedes"}))
+                .collect();
+            r
+        };
+        let accepted = |doc: &Value| -> Vec<String> {
+            statuses(doc)
+                .into_iter()
+                .filter(|s| s.ends_with(":accepted"))
+                .collect()
+        };
+
+        // The other splits FR1 into two items; main replaced it with one.
         let main = doc(
             "pa_1",
             2,
-            json!([superseding("FR3", "Main's."), {"id": "FR4", "type": "requirement",
-                   "text": "Main's too.", "status": "accepted",
-                   "refs": [{"item": "FR2", "rel": "supersedes"}]}]),
+            json!([sup("FR3", "One.", &["FR1"]), req("FR2", "Keep.")]),
         );
         let other = doc(
             "pa_2",
             1,
-            json!([{"id": "FR3", "type": "requirement", "text": "Both.", "status": "accepted",
-                    "refs": [{"item": "FR1", "rel": "supersedes"}, {"item": "FR2", "rel": "supersedes"}]}]),
+            json!([
+                sup("FR3", "Half.", &["FR1"]),
+                sup("FR4", "Other half.", &["FR1"]),
+                req("FR2", "Keep.")
+            ]),
+        );
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(
+            statuses(&m.doc),
+            [
+                "FR3:proposed",
+                "FR2:accepted",
+                "FR4:proposed",
+                "FR5:proposed"
+            ]
+        );
+        assert_eq!(merge::conflicts(&m.doc).len(), 2);
+        let mut d = m.doc.clone();
+        let r = resolve(&mut d, "FR5").unwrap();
+        assert_eq!(
+            (r.rejected.as_str(), r.also_accepted.as_slice()),
+            ("FR3", &["FR4".to_string()][..])
+        );
+        assert_eq!(
+            accepted(&d),
+            ["FR2:accepted", "FR4:accepted", "FR5:accepted"]
+        );
+        let mut d = m.doc.clone();
+        resolve(&mut d, "FR3").unwrap();
+        assert_eq!(accepted(&d), ["FR3:accepted", "FR2:accepted"]);
+        assert!(merge::conflicts(&d).is_empty());
+
+        // One item of the other replaces FR1 and FR2, which main replaced
+        // with two items.
+        let main = doc(
+            "pa_1",
+            2,
+            json!([
+                sup("FR3", "Main's.", &["FR1"]),
+                sup("FR4", "Main's too.", &["FR2"])
+            ]),
+        );
+        let other = doc("pa_2", 1, json!([sup("FR3", "Both.", &["FR1", "FR2"])]));
+        let mut m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.conflicts.len(), 2);
+        resolve(&mut m.doc, "FR5").unwrap();
+        assert_eq!(
+            statuses(&m.doc),
+            ["FR3:rejected", "FR4:rejected", "FR5:accepted"]
+        );
+
+        // The other marks FR2, which both keep, as the replacement of FR1.
+        // Main keeps its FR2 without the link; the version of the other
+        // comes in as FR4.
+        let main = doc(
+            "pa_1",
+            2,
+            json!([sup("FR3", "New.", &["FR1"]), req("FR2", "Keep.")]),
+        );
+        let other = doc("pa_2", 1, json!([sup("FR2", "Keep.", &["FR1"])]));
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(
+            statuses(&m.doc),
+            ["FR3:proposed", "FR2:proposed", "FR4:proposed"]
+        );
+        let items = m.doc["items"].as_array().unwrap();
+        assert!(items[1].get("refs").is_none(), "{}", m.doc);
+        assert_eq!(
+            items[2]["refs"][0],
+            json!({"item": "FR1", "rel": "supersedes"})
+        );
+        let mut d = m.doc.clone();
+        resolve(&mut d, "FR3").unwrap();
+        assert_eq!(accepted(&d), ["FR3:accepted", "FR2:accepted"]);
+        let mut d = m.doc.clone();
+        resolve(&mut d, "FR4").unwrap();
+        assert_eq!(accepted(&d), ["FR4:accepted"]);
+
+        // Main marks FR2 as the replacement; the other adds FR3. If the
+        // other wins, its FR2 without the link stays, as FR4.
+        let main = doc("pa_1", 2, json!([sup("FR2", "Keep.", &["FR1"])]));
+        let other = doc(
+            "pa_2",
+            1,
+            json!([sup("FR3", "New.", &["FR1"]), req("FR2", "Keep.")]),
         );
         let mut m = merge(&main, &other, &options).unwrap();
-        assert_eq!(m.conflicts.len(), 1, "{:?}", m.conflicts);
-        assert_eq!(merge::conflicts(&m.doc).len(), 1);
-        resolve(&mut m.doc, "FR5").unwrap();
-        let proposed = m.doc["items"]
+        assert_eq!(merge::conflicts(&m.doc).len(), 2, "{}", m.doc);
+        resolve(&mut m.doc, "FR3").unwrap();
+        assert_eq!(
+            statuses(&m.doc),
+            ["FR2:rejected", "FR4:accepted", "FR3:accepted"]
+        );
+        assert!(m.doc["items"][1]
+            .get("refs")
+            .unwrap()
             .as_array()
             .unwrap()
             .iter()
-            .filter(|i| i["status"] == "proposed")
-            .count();
-        assert_eq!(proposed, 0, "{}", m.doc);
+            .all(|r| r["rel"] != "supersedes"));
+
+        // Main changed FR1; the other split it into two items. Both
+        // contradict FR1.
+        let main = doc(
+            "pa_1",
+            2,
+            json!([req("FR1", "Old, changed."), req("FR2", "Keep.")]),
+        );
+        let m = merge(&main, &other_split(), &options).unwrap();
+        assert_eq!(m.conflicts.len(), 2);
+        assert!(m
+            .conflicts
+            .iter()
+            .all(|c| c.kind == ConflictKind::RemovedInOther));
+        assert_eq!(merge::conflicts(&m.doc).len(), 2);
+    }
+
+    fn other_split() -> Value {
+        doc(
+            "pa_2",
+            1,
+            json!([
+                {"id": "FR3", "type": "requirement", "text": "Half.", "status": "accepted",
+                 "refs": [{"item": "FR1", "rel": "supersedes"}]},
+                {"id": "FR4", "type": "requirement", "text": "Other half.", "status": "accepted",
+                 "refs": [{"item": "FR1", "rel": "supersedes"}]},
+                req("FR2", "Keep.")
+            ]),
+        )
     }
 
     #[test]

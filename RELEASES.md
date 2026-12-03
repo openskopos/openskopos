@@ -109,13 +109,25 @@ and 0.2.
   supersede, resolve or criticize the same items of the base (fix release
   0.3.3).
 - `skopos merge` with `--base` reports a conflict when both documents
-  supersede the same item of the base with different items. Before, both new
+  supersede the same item of the base in different ways, also with more than
+  one item or with an item that a document already had. Before, the new
   items came into the result as `accepted`, with no conflict, so the result
-  had two items in force for one decision. Both items are now `proposed`, and
-  the item of the other document has a `contradicts` ref to the item of main,
-  as for two changes of one item. A ref of the other document to an item of
-  the base that neither document has any more keeps its ID. Before, it pointed
-  into the other document, which does not have that item (fix release 0.3.4).
+  had two decisions in force for one item. A conflict between a change and a
+  supersede now includes every superseding item too; before, only the first
+  one was in it. All items involved are `proposed`, and each item of the
+  other document has a `contradicts` ref to each item of main that it
+  conflicts with. When a document marks an item that both documents have as
+  the replacement, the version of that item in the other document comes in
+  as a new item, so the item survives whichever side wins. A ref of the other
+  document to an item of the base that neither document has any more keeps
+  its ID; before, it pointed into the other document, which does not have
+  that item. Section 8.4 of the specification says this in rules 5 and 6
+  (fix release 0.3.4).
+- `skopos resolve` accepts every item on the side of the given item and
+  rejects the items of the other side when a conflict has more than one item
+  on a side. `merge::Resolved` and the result of `resolve` in
+  `@openskopos/core` have the new fields `also_accepted` and `also_rejected`
+  (fix release 0.3.4).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

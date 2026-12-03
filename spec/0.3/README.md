@@ -598,18 +598,24 @@ no change to the format:
    the item that it comes from. Refs to it are rewritten to the new ID.
 5. A conflict is when both documents changed an item in different ways, or
    when one document changed an item that the other document removed or
-   superseded. Both items stay, as `proposed`. The item of main keeps its
-   ID. The item of the other document has a `contradicts` ref to it.
-6. To resolve a conflict, the team accepts one item and rejects the other.
-   The rejected item stays in the record. A tool should not finalize a
-   version while a pair from a merge is still `proposed`. This is a rule for
-   merge tools, not for documents.
+   superseded. Superseding an item is a change of it. This includes
+   superseding it with more than one item, or with an item that a document
+   already had. All items involved stay, as `proposed`. Items of main keep
+   their IDs. Each item of the other document has a `contradicts` ref to
+   each item of main that it conflicts with. If a document links an item
+   that it already had as the replacement, the version of that item in the
+   other document comes in as an item of the other document.
+6. To resolve a conflict, the team accepts the items of one document and
+   rejects the items of the other. The rejected items stay in the record. A
+   tool should not finalize a version while an item from a merge conflict
+   is still `proposed`. This is a rule for merge tools, not for documents.
 7. Envelope fields, such as `title` and `summary`, keep the values of main.
 
 The cases in `conformance/merge/` show a clean merge with a base, a conflict
 of two changes, a conflict of a change and a supersede, two documents that
-add the same ID, two drafts with no base, and two documents that supersede
-the same item in different ways.
+add the same ID, two drafts with no base, two documents that supersede the
+same item in different ways, and a document that splits an item that the
+other document superseded.
 
 ## 9. Rules that the schema cannot check
 

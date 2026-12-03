@@ -490,7 +490,9 @@ enum Command {
         force: bool,
     },
     /// Accept an item of an open conflict and reject the other item of its
-    /// pair. The file is written again.
+    /// pair. In a conflict with several items on a side, accept every item
+    /// on the side of this item and reject the others. The file is written
+    /// again.
     Resolve {
         /// A merged document, as JSON or YAML
         file: PathBuf,
@@ -2600,11 +2602,18 @@ impl Commands<'_> {
         };
         match merge::resolve(&mut doc, id) {
             Ok(r) => {
+                let list = |first: &String, rest: &[String]| {
+                    std::iter::once(first)
+                        .chain(rest)
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
                 self.err(&format!(
                     "{}: accepted {}, rejected {}",
                     file.display(),
-                    r.accepted,
-                    r.rejected
+                    list(&r.accepted, &r.also_accepted),
+                    list(&r.rejected, &r.also_rejected)
                 ));
                 self.write_file(file, &write(&doc, format))
             }

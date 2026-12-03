@@ -477,7 +477,11 @@ FR1 or FR3: text
 ```
 
 `skopos resolve` accepts one item of a conflict and rejects the other one,
-and writes the file again. The rejected item stays in the record. You can
+and writes the file again. The rejected item stays in the record. When both
+documents replaced an item in different ways, a conflict can have more than
+one item on a side, for example when one document split the item in two. Then
+`resolve` accepts every item on the side of the item you give and rejects
+the items of the other side. You can
 also set `status` in any editor.
 
 ```bash
