@@ -6,6 +6,13 @@ name: Deploy MCP server
 # It needs two repository secrets, from the script's Deployments > Settings
 # page in the Bunny dashboard: BUNNY_MCP_SCRIPT_ID and BUNNY_MCP_DEPLOY_KEY.
 # The deploy key can publish this one script and nothing else.
+#
+# After a deploy, the registry job publishes mcp/server.json to the official
+# MCP Registry (https://registry.modelcontextprotocol.io) when the registry
+# does not have its version yet. It signs in with GitHub Actions OIDC, so it
+# needs no secret. The version in server.json is the version of
+# @openskopos/core that the server runs; scripts/check-versions.mjs keeps the
+# two the same.
 
 on:
   push:
@@ -30,6 +37,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.bunny.outputs.configured }}
     defaults:
       run:
         working-directory: mcp
@@ -59,3 +68,41 @@ jobs:
           script_id: ${{ secrets.BUNNY_MCP_SCRIPT_ID }}
           deploy_key: ${{ secrets.BUNNY_MCP_DEPLOY_KEY }}
           file: mcp/dist/bunny.js
+
+  registry:
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check whether the registry has this version
+        id: registry
+        run: |
+          name=$(jq -r .name server.json)
+          version=$(jq -r .version server.json)
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0.1/servers/${name/\//%2F}/versions/$version")
+          case "$status" in
+            200) echo "::notice::The registry already has $name $version." ;;
+            404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::The registry answered $status for $name $version."; exit 1 ;;
+          esac
+      - name: Install mcp-publisher
+        if: steps.registry.outputs.publish == 'true'
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf -o "$RUNNER_TEMP/mcp-publisher.tar.gz" "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$MCP_PUBLISHER_SHA256  $RUNNER_TEMP/mcp-publisher.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/mcp-publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.21
+          MCP_PUBLISHER_SHA256: ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59
+      - name: Publish to the MCP Registry
+        if: steps.registry.outputs.publish == 'true'
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish
