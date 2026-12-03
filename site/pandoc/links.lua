@@ -38,7 +38,10 @@ local pages = {
   ["docs/compaction.md"] = "/docs/compaction/",
   ["docs/render.md"] = "/docs/render/",
   ["docs/skill.md"] = "/docs/skill/",
-  ["skills/openskopos/SKILL.md"] = "/skills/openskopos/SKILL.md",
+  ["docs/support.md"] = "/support/",
+  ["docs/privacy.md"] = "/privacy/",
+  ["docs/terms.md"] = "/terms/",
+  ["plugins/openskopos/skills/openskopos/SKILL.md"] = "/skills/openskopos/SKILL.md",
   ["crates/skopos/README.md"] = "/docs/cli/",
   ["crates/skopos-core/README.md"] = "/docs/rust/",
   ["npm/core/README.md"] = "/docs/javascript/",
@@ -124,7 +127,7 @@ end
 -- people can read and copy it on the site.
 if source == "docs/skill.md" then
   function Pandoc(doc)
-    local file = assert(io.open("skills/openskopos/SKILL.md"))
+    local file = assert(io.open("plugins/openskopos/skills/openskopos/SKILL.md"))
     doc.blocks:insert(pandoc.CodeBlock(file:read("a"):gsub("\n$", ""), pandoc.Attr("", { "markdown" })))
     file:close()
     return doc

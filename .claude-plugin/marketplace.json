@@ -8,19 +8,8 @@
   "plugins": [
     {
       "name": "openskopos",
-      "source": "./",
-      "description": "The OpenSkopos agent skill and the public OpenSkopos MCP server: write, check, compare and merge decision documents.",
-      "homepage": "https://openskopos.org/docs/skill/",
-      "repository": "https://github.com/openskopos/openskopos",
-      "license": "Apache-2.0",
-      "keywords": ["openskopos", "specs", "decisions", "requirements", "mcp"],
-      "skills": ["./skills/openskopos"],
-      "mcpServers": {
-        "openskopos": {
-          "type": "http",
-          "url": "https://mcp.openskopos.org/mcp"
-        }
-      }
+      "source": "./plugins/openskopos",
+      "description": "The OpenSkopos agent skill and the public OpenSkopos MCP server: write, check, compare and merge decision documents."
     }
   ]
 }

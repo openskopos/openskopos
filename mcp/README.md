@@ -108,6 +108,7 @@ Environment variables. The defaults are for the public server.
 | `MCP_GLOBAL_CALLS_PER_MINUTE` | 1200 | Tool calls a minute for one instance |
 | `MCP_IP_HEADER` | `x-real-ip` | The header with the client IP address |
 | `MCP_LOG_SALT` | random | A secret for the hash of IP addresses in the log |
+| `OPENAI_APPS_CHALLENGE` | | The token of the domain check in the OpenAI plugin portal. When set, `/.well-known/openai-apps-challenge` answers with it as plain text |
 
 The counters are in the memory of one instance. On an edge network they are
 per location. The limit for one IP address across the whole network belongs in

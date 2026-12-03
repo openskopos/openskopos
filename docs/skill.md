@@ -8,7 +8,7 @@ one file in the [Agent Skills](https://agentskills.io) format, so it works in
 Claude Code, Codex, Amp, Cursor, GitHub Copilot, Gemini CLI and other agents
 that read skills.
 
-[Download SKILL.md](../skills/openskopos/SKILL.md)
+[Download SKILL.md](../plugins/openskopos/skills/openskopos/SKILL.md)
 
 ## Install
 
@@ -91,4 +91,4 @@ Codex, Amp, Cursor, VS Code and Claude.
 
 ## The skill
 
-The whole text of [SKILL.md](../skills/openskopos/SKILL.md):
+The whole text of [SKILL.md](../plugins/openskopos/skills/openskopos/SKILL.md):

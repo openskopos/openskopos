@@ -35,7 +35,7 @@ declare const Bunny: { v1: { waitUntil(promise: Promise<unknown>): void } };
 
 // The parts of the site whose pages have a Markdown copy. Keep this in step
 // with the pages in site/build.sh.
-const sections = /^\/(guide|docs|spec|changelog)(\/|\.md$)/;
+const sections = /^\/(guide|docs|spec|changelog|support|privacy|terms)(\/|\.md$)/;
 
 // The Markdown copy of a page URL: /guide.md for /guide/, /index.md for /.
 function copyOf(path: string): string | null {

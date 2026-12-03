@@ -125,7 +125,10 @@ response only.
 The server writes a log for each request: the time, the client name, the
 tool, the sizes, the time it took and the outcome. The log has a hash of
 your IP address that changes each day. It never has the text of a document or
-of an error message.
+of an error message. The [privacy page](privacy.md) has the details.
+
+The server is free and provided as is, with no support and no uptime promise.
+See the [terms of use](terms.md) and [support](support.md).
 
 ## Source
 

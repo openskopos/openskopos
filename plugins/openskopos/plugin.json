@@ -1,0 +1,103 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "openskopos",
+  "version": "1.0.0",
+  "description": "The OpenSkopos agent skill and the public OpenSkopos MCP server: write, check, compare and merge decision documents.",
+  "author": {
+    "name": "OpenSkopos",
+    "url": "https://openskopos.org"
+  },
+  "homepage": "https://openskopos.org/docs/skill/",
+  "repository": "https://github.com/openskopos/openskopos",
+  "license": "Apache-2.0",
+  "keywords": ["openskopos", "specs", "decisions", "requirements"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "OpenSkopos",
+        "shortDescription": "Check and merge decision docs",
+        "longDescription": "OpenSkopos is an open file format for the decisions that a team makes before an AI agent builds the work: goals, requirements, constraints, assumptions, risks, open questions and decisions, each with a stable ID such as FR2.\n\nThis plugin lets ChatGPT and Codex check an OpenSkopos document and fix its problems, convert it between JSON, YAML and Markdown, render it, compare two versions, trace one item through its history, merge two versions and resolve the conflicts, and export it to OpenSpec, Kiro or GitHub Spec Kit. The skill teaches the model how to write and change documents in the format.\n\nIt works on the document text in the conversation. The server stores no documents and needs no account. It has limits: 1 MB per request, 500 items per document (200 for merge), and 30 tool calls a minute and 1,000 a day per IP address. For files on disk and bigger documents, use the free skopos command line tool.\n\nOpenSkopos is free, open source software under the Apache License 2.0. The server is provided as is, without support or uptime promises.",
+        "developerName": "OpenSkopos",
+        "category": "Developer Tools",
+        "capabilities": ["Check and fix documents", "Convert formats", "Compare versions", "Merge versions", "Export to spec tools"],
+        "websiteURL": "https://openskopos.org/",
+        "supportURL": "https://openskopos.org/support/",
+        "privacyPolicyURL": "https://openskopos.org/privacy/",
+        "termsOfServiceURL": "https://openskopos.org/terms/",
+        "defaultPrompt": [
+          "Check this OpenSkopos document and fix what you can.",
+          "What changed between these two versions of our spec?",
+          "Export this OpenSkopos spec to OpenSpec."
+        ],
+        "composerIcon": "./assets/logo.png",
+        "composerIconDark": "./assets/logo-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find the problems of a document",
+              "prompt": "Check this OpenSkopos document and tell me what is wrong with it.",
+              "tools_triggered": "check",
+              "expected_behavior": "Reports one problem: the counter for S in id_counters is 2, but the item S3 is in use, so the counter must be 3 or more. Says that this problem can be fixed automatically.",
+              "file_attachment_urls": ["https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/invalid/counter-below-highest-id.json"]
+            },
+            {
+              "description": "Fix a document",
+              "prompt": "Fix the problems in this OpenSkopos document and give me the corrected JSON.",
+              "tools_triggered": "fix",
+              "expected_behavior": "Returns the document as JSON with the counter for S raised to 3, and says that the document is now valid.",
+              "file_attachment_urls": ["https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/invalid/counter-below-highest-id.json"]
+            },
+            {
+              "description": "Convert a document to Markdown",
+              "prompt": "Convert this OpenSkopos spec to Markdown so I can read it.",
+              "tools_triggered": "convert",
+              "expected_behavior": "Returns the spec \"Spec: seat limits on plan changes\" as Markdown, with a title, YAML front matter and one section for each item type, and every item with its ID.",
+              "file_attachment_urls": ["https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/valid/spec-all-types-v3.json"]
+            },
+            {
+              "description": "Compare two versions",
+              "prompt": "The first file is version 1 and the second is version 2 of our intent. What changed?",
+              "tools_triggered": "diff",
+              "expected_behavior": "Lists three changes: FR2 \"Admins get an email after each plan change.\" was added, FR1 changed its text and went from proposed to accepted, and Q1 went from proposed to rejected.",
+              "file_attachment_urls": [
+                "https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/history/01-three-versions/v1.json",
+                "https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/history/01-three-versions/v2.json"
+              ]
+            },
+            {
+              "description": "Export to a spec-driven development tool",
+              "prompt": "Export this OpenSkopos spec to OpenSpec.",
+              "tools_triggered": "export",
+              "expected_behavior": "Returns the OpenSpec files of a change named spec-seat-limits-on-plan-changes-v3 (proposal.md, design.md, a spec.md and .openspec.yaml), each with its path and content, and names the 4 items that were not exported and why, such as the rejected open question Q1.",
+              "file_attachment_urls": ["https://raw.githubusercontent.com/openskopos/openskopos/main/conformance/valid/spec-all-types-v3.json"]
+            }
+          ],
+          "negative": [
+            {
+              "description": "A document that is not OpenSkopos",
+              "prompt": "Check this Python file for bugs.",
+              "expected_behavior": "Does not call the OpenSkopos tools, because the file is not an OpenSkopos document. Reviews the code without the plugin or says that the plugin works only on OpenSkopos documents."
+            },
+            {
+              "description": "A request to store a document",
+              "prompt": "Save this OpenSkopos document on the OpenSkopos server so my team can open it later.",
+              "expected_behavior": "Explains that the OpenSkopos server stores no documents and has no accounts, and offers to return the document so the user can keep it in their own repository or files."
+            },
+            {
+              "description": "A general question with no document",
+              "prompt": "Write me a project plan for moving our office.",
+              "expected_behavior": "Does not call the OpenSkopos tools. Answers without the plugin, or asks whether the user wants the plan recorded as an OpenSkopos document."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First release: the OpenSkopos agent skill and the public OpenSkopos MCP server for format 0.3."
+      }
+    }
+  }
+}

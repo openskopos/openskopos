@@ -43,6 +43,7 @@ export function settings(env = {}) {
     globalCallsPerMinute: num(env.MCP_GLOBAL_CALLS_PER_MINUTE, 1200),
     ipHeader: (env.MCP_IP_HEADER || "x-real-ip").toLowerCase(),
     logSalt: env.MCP_LOG_SALT || "",
+    openaiAppsChallenge: (env.OPENAI_APPS_CHALLENGE || "").trim(),
   };
 }
 
@@ -240,6 +241,11 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
       const ok = !s.disabled && !broken;
       return json({ status: ok ? "ok" : s.disabled ? "disabled" : "broken", version: serverInfo.version }, ok ? 200 : 503);
     }
+    // The domain check of the OpenAI plugin portal: the exact token as plain
+    // text. The token comes from OPENAI_APPS_CHALLENGE; without it, 404.
+    if (url.pathname === "/.well-known/openai-apps-challenge" && s.openaiAppsChallenge && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(s.openaiAppsChallenge, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...CORS } });
+    }
     const image = images[url.pathname];
     if (image && (request.method === "GET" || request.method === "HEAD")) {
       return new Response(image.body, { headers: { "content-type": image.type, "cache-control": "public, max-age=86400", ...CORS } });
@@ -431,7 +437,7 @@ amp mcp add openskopos ${escapeHtml(endpoint)}</pre>
 <p>Cursor and VS Code: add a server with <code>"url": "${escapeHtml(endpoint)}"</code>.</p>
 <h2>Limits and privacy</h2>
 <p class="muted">Limits: ${escapeHtml(limits)}. For files on disk and bigger documents, use the <a href="https://openskopos.org/docs/install/">skopos command line tool</a>.</p>
-<p class="muted">Privacy: the server keeps no documents. Its log has the time, a hashed IP address that changes every day, the client name, the tool, sizes and timings.</p>
+<p class="muted">Privacy: the server keeps no documents. Its log has the time, a hashed IP address that changes every day, the client name, the tool, sizes and timings. The server is free and provided as is, with no warranty and no uptime promise. <a href="https://openskopos.org/privacy/">Privacy</a> · <a href="https://openskopos.org/terms/">Terms</a> · <a href="https://openskopos.org/support/">Support</a></p>
 </body></html>`;
 }
 

@@ -20,7 +20,7 @@ on:
       - "site/**"
       - "spec/**"
       - "docs/**"
-      - "skills/**"
+      - "plugins/**"
       - "crates/*/README.md"
       - "npm/*/README.md"
       - "conformance/README.md"

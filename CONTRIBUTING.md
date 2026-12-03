@@ -116,7 +116,7 @@ requests because `site/tools` and `mcp` install `@openskopos/core` from npm.
      `site/pandoc/template.html`, `site/tools/src/header.html`,
      `site/index.html`, `docs/README.md`, `docs/editors.md`, `README.md`,
      `conformance/README.md`, `crates/*/README.md`, `npm/core/README.md`, and
-     `skills/openskopos/SKILL.md`.
+     `plugins/openskopos/skills/openskopos/SKILL.md`.
 5. Run the full verification checks (`cargo fmt --check`, `cargo clippy`,
    `cargo test`, the conformance runner, the `wasm32-unknown-unknown` build,
    `node scripts/check-versions.mjs`, `sh site/build.sh _site`, and
