@@ -32,6 +32,49 @@ Commit the file, so everyone who works in the project gets the skill. The
 agent uses the [skopos tool](install.md) if it is installed, and otherwise
 `npx @openskopos/cli` or the [browser tools](https://openskopos.org/tools/).
 
+The [skills CLI](https://github.com/vercel-labs/skills) installs the skill
+for the agents that it finds on your computer:
+
+```bash
+npx skills add openskopos/openskopos
+```
+
+In Claude Code, you can install the skill and the MCP server together as a
+plugin:
+
+```text
+/plugin marketplace add openskopos/openskopos
+/plugin install openskopos@openskopos
+```
+
+The plugin has no fixed version: each commit to this repository is a new
+version. Claude Code updates plugins from other marketplaces only when you
+ask, so turn on auto-update for the `openskopos` marketplace under
+`/plugin` > Marketplaces, or update by hand:
+
+```bash
+claude plugin marketplace update openskopos
+claude plugin update openskopos@openskopos
+```
+
+To give a whole team the plugin with auto-update, commit this to
+`.claude/settings.json` in the project:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "openskopos": {
+      "source": { "source": "github", "repo": "openskopos/openskopos" },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": { "openskopos@openskopos": true }
+}
+```
+
+The MCP server is remote, so it is always the newest version. Only the skill
+text comes from the installed copy.
+
 ## MCP server
 
 If your agent cannot install the `skopos` tool or run a shell, connect it to

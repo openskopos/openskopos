@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.openskopos/openskopos",
+  "title": "OpenSkopos",
+  "description": "Check, fix, convert, compare and merge OpenSkopos decision documents. No account needed.",
+  "websiteUrl": "https://openskopos.org/docs/mcp/",
+  "repository": {
+    "url": "https://github.com/openskopos/openskopos",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "version": "0.3.3",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.openskopos.org/mcp"
+    }
+  ]
+}
