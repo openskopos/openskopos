@@ -47,6 +47,11 @@ cp -R docs/images "$out/docs/images"
 # The image for links on social sites.
 cp brand/avatar-512-light.png "$out/og.png"
 
+# The icons of the MCP server's entry in the MCP Registry (mcp/server.json).
+# The registry entry also names /favicon.svg.
+cp brand/avatar-512-light.png "$out/icon-light.png"
+cp brand/avatar-512-dark.png "$out/icon-dark.png"
+
 # The OpenSkopos Guide chapters, in reading order. Each line:
 # source|folder|short sidebar label|page title|description
 guide_chapters='
