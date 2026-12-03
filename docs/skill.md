@@ -32,6 +32,21 @@ Commit the file, so everyone who works in the project gets the skill. The
 agent uses the [skopos tool](install.md) if it is installed, and otherwise
 `npx @openskopos/cli` or the [browser tools](https://openskopos.org/tools/).
 
+The [skills CLI](https://github.com/vercel-labs/skills) installs the skill
+for the agents that it finds on your computer:
+
+```bash
+npx skills add openskopos/openskopos
+```
+
+In Claude Code, you can install the skill and the MCP server together as a
+plugin:
+
+```text
+/plugin marketplace add openskopos/openskopos
+/plugin install openskopos@openskopos
+```
+
 ## MCP server
 
 If your agent cannot install the `skopos` tool or run a shell, connect it to
