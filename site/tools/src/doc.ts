@@ -22,19 +22,32 @@ export function formatFromName(name: string): Format | null {
   return null;
 }
 
-/** Guesses the format of a file from its name, or else from its first lines. */
+/**
+ * Guesses the format of a file from its first lines, and from its name when
+ * the text alone does not tell. A clear sign in the text wins over the name,
+ * because a name can be left over from another format, for example after a
+ * paste or a format change.
+ */
 export function detectFormat(text: string, name = ""): Format {
-  const byName = formatFromName(name);
-  if (byName) return byName;
   const t = text.trimStart();
   if (t.startsWith("{") || t.startsWith("[")) return "json";
   // Markdown has front matter, then a body. A YAML document has no body after
   // a second "---" line.
+  const byName = formatFromName(name);
   const front = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(t);
-  if (front) return t.slice(front[0].length).trim() ? "markdown" : "yaml";
-  if (/^(\$schema|id|kind|title|version|status|items):/m.test(t)) return "yaml";
-  if (/^#{1,6} \S/m.test(t)) return "markdown";
+  if (front) return t.slice(front[0].length).trim() || byName === "markdown" ? "markdown" : "yaml";
+  // Top-level keys of a document, or Markdown headings. A YAML comment looks
+  // like a heading, so when the text has both, the name decides.
+  const keys = /^(\$schema|id|kind|title|version|status|items):/m.test(t);
+  const heading = /^#{1,6} \S/m.test(t);
+  if (keys !== heading) return keys ? "yaml" : "markdown";
+  if (byName && (byName !== "json" || !t)) return byName;
   return "yaml";
+}
+
+/** The name of a file in this format: its own name if that fits, else the name from {@link fileName}. */
+export function nameFor(name: string, format: Format, doc?: Document): string {
+  return name && formatFromName(name) === format ? name : fileName(doc, format);
 }
 
 /** The file name for a document, following section 2.1 of the specification. */
