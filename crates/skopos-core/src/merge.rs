@@ -484,7 +484,12 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
         if let Some(m) = main_of.get(id) {
             return Some(m.to_string());
         }
-        if readded.contains(id) || (three_way && b_by.contains_key(id) && m_by.contains_key(id)) {
+        // An item of the base keeps its ID when main still has it, and also
+        // when neither side has it any more, for example because both
+        // superseded it: the other document has nothing to point into.
+        let base_id =
+            three_way && b_by.contains_key(id) && (m_by.contains_key(id) || !o_by.contains_key(id));
+        if readded.contains(id) || base_id {
             return Some(id.to_string());
         }
         new_ids.get(id).cloned()
@@ -593,6 +598,41 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
             }
         }
     }
+    // Both sides superseded an item of the base, with different items. That
+    // is two changes of one item, so the two new items are a conflict, as
+    // (main ID, other ID in the result, base ID, fields). If the two new
+    // items are the same, they paired above and are one item. Each item is
+    // in one conflict at most, because resolve rejects one item for the
+    // item it accepts. Only the first superseder of each side is compared.
+    let mut both_superseded: Vec<(String, String, String, Vec<String>)> = Vec::new();
+    if three_way {
+        for (id, _) in &b_items {
+            if m_by.contains_key(id) || o_by.contains_key(id) {
+                continue;
+            }
+            let (Some(m_sup), Some(o_sup)) = (
+                superseders(&m_items, id).first().copied(),
+                superseders(&o_items, id).first().copied(),
+            ) else {
+                continue;
+            };
+            if main_of.contains_key(o_sup)
+                || contradicts.values().any(|m| m == m_sup)
+                || both_superseded.iter().any(|(m, ..)| m == m_sup)
+            {
+                continue;
+            }
+            let Some(by) = new_ids.get(o_sup) else {
+                continue;
+            };
+            if contradicts.contains_key(by) {
+                continue;
+            }
+            contradicts.insert(by.clone(), m_sup.to_string());
+            let fields = different_keys(m_by[m_sup], &rewrite(o_by[o_sup], &new_ids), &["id"]);
+            both_superseded.push((m_sup.to_string(), by.clone(), id.to_string(), fields));
+        }
+    }
 
     // Build the items of the result.
     let mut out: Vec<Item> = Vec::new();
@@ -697,6 +737,21 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
             to: new.clone(),
         });
     }
+    for (main_id, other_id, base_id, fields) in &both_superseded {
+        if let Some(m) = out.iter_mut().find(|i| str_of(i, "id") == main_id) {
+            m.insert("status".into(), "proposed".into());
+        }
+        conflicts.push(Conflict {
+            kind: ConflictKind::Changed,
+            main: Some(main_id.clone()),
+            other: Some(other_id.clone()),
+            fields: fields.clone(),
+            text_spans: None,
+            base_text: b_by
+                .get(base_id.as_str())
+                .map(|b| str_of(b, "text").to_string()),
+        });
+    }
     renamed.sort_by_key(|r| o_items.iter().position(|(id, _)| *id == r.from));
     let text_in_out = |id: &Option<String>| {
         let id = id.as_deref()?;
@@ -713,10 +768,9 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
                 ConflictKind::RemovedInMain => &c.other,
                 _ => &c.main,
             };
-            c.base_text = base_id
-                .as_deref()
-                .and_then(|id| b_by.get(id))
-                .map(|b| str_of(b, "text").to_string());
+            if let Some(b) = base_id.as_deref().and_then(|id| b_by.get(id)) {
+                c.base_text = Some(str_of(b, "text").to_string());
+            }
         }
     }
     conflicts.sort_by_key(|c| {
@@ -1103,6 +1157,93 @@ mod tests {
         let m = merge(&main, &other, &options).unwrap();
         assert!(m.conflicts.is_empty());
         assert_eq!(m.doc["items"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn items_that_both_sides_supersede_differently_are_a_conflict() {
+        let base = doc("pa_1", 1, json!([req("FR1", "Old."), req("FR2", "Keep.")]));
+        let superseding = |id: &str, text: &str| {
+            let mut r = req(id, text);
+            r["refs"] = json!([{"item": "FR1", "rel": "supersedes"}]);
+            r
+        };
+        let main = doc(
+            "pa_1",
+            2,
+            json!([superseding("FR3", "Main's."), req("FR2", "Keep.")]),
+        );
+        let other = doc(
+            "pa_2",
+            1,
+            json!([superseding("FR3", "Other's."), req("FR2", "Keep.")]),
+        );
+        let options = Options {
+            base: Some(&base),
+            ..Default::default()
+        };
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.conflicts.len(), 1, "{}", m.doc);
+        let c = &m.conflicts[0];
+        assert_eq!(c.kind, ConflictKind::Changed);
+        assert_eq!(
+            (c.main.as_deref(), c.other.as_deref()),
+            (Some("FR3"), Some("FR4"))
+        );
+        assert_eq!(c.fields, ["text"]);
+        assert_eq!(c.base_text.as_deref(), Some("Old."));
+        let items = m.doc["items"].as_array().unwrap();
+        assert_eq!(items[0]["status"], "proposed");
+        let fr4 = &items[2];
+        assert_eq!(fr4["status"], "proposed");
+        // FR1 is in neither document, so the ref keeps the ID of the base.
+        assert_eq!(fr4["refs"][0], json!({"item": "FR1", "rel": "supersedes"}));
+        assert_eq!(merge::conflicts(&m.doc).len(), 1);
+        // The same new item on both sides is one item, with no conflict.
+        let other = doc(
+            "pa_2",
+            1,
+            json!([superseding("FR3", "Main's."), req("FR2", "Keep.")]),
+        );
+        let m = merge(&main, &other, &options).unwrap();
+        assert!(m.conflicts.is_empty(), "{:?}", m.conflicts);
+        assert_eq!(m.doc["items"].as_array().unwrap().len(), 2);
+        // Only the status is different: the conflict names it.
+        let mut fr3 = superseding("FR3", "Main's.");
+        fr3["status"] = json!("proposed");
+        let other = doc("pa_2", 1, json!([fr3, req("FR2", "Keep.")]));
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.conflicts[0].fields, ["status"]);
+        // A rejected superseder is no change.
+        let mut fr3 = superseding("FR3", "Other's.");
+        fr3["status"] = json!("rejected");
+        let other = doc("pa_2", 1, json!([fr3, req("FR2", "Keep.")]));
+        assert!(merge(&main, &other, &options).unwrap().conflicts.is_empty());
+        // One item of the other supersedes FR1 and FR2, which main superseded
+        // with two items: one conflict, so that resolve leaves nothing open.
+        let main = doc(
+            "pa_1",
+            2,
+            json!([superseding("FR3", "Main's."), {"id": "FR4", "type": "requirement",
+                   "text": "Main's too.", "status": "accepted",
+                   "refs": [{"item": "FR2", "rel": "supersedes"}]}]),
+        );
+        let other = doc(
+            "pa_2",
+            1,
+            json!([{"id": "FR3", "type": "requirement", "text": "Both.", "status": "accepted",
+                    "refs": [{"item": "FR1", "rel": "supersedes"}, {"item": "FR2", "rel": "supersedes"}]}]),
+        );
+        let mut m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.conflicts.len(), 1, "{:?}", m.conflicts);
+        assert_eq!(merge::conflicts(&m.doc).len(), 1);
+        resolve(&mut m.doc, "FR5").unwrap();
+        let proposed = m.doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["status"] == "proposed")
+            .count();
+        assert_eq!(proposed, 0, "{}", m.doc);
     }
 
     #[test]

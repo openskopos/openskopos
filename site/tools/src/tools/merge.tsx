@@ -15,6 +15,7 @@ const exampleNames: Record<string, string> = {
   "edit-supersede": "One edited, one replaced the item",
   "id-collision": "Both added an item with the same ID",
   "two-drafts": "Two separate drafts, no common base",
+  "supersede-supersede": "Both replaced the same item",
 };
 type Choice = "main" | "other" | "both";
 

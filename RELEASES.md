@@ -108,6 +108,14 @@ and 0.2.
   never cause a conflict. Two added items are one item only if they
   supersede, resolve or criticize the same items of the base (fix release
   0.3.3).
+- `skopos merge` with `--base` reports a conflict when both documents
+  supersede the same item of the base with different items. Before, both new
+  items came into the result as `accepted`, with no conflict, so the result
+  had two items in force for one decision. Both items are now `proposed`, and
+  the item of the other document has a `contradicts` ref to the item of main,
+  as for two changes of one item. A ref of the other document to an item of
+  the base that neither document has any more keeps its ID. Before, it pointed
+  into the other document, which does not have that item (fix release 0.3.4).
 - `skopos-core`: `model::ParentRel` has the new variant `Replaces`,
   `history::ItemState` has the new variant `Carried`, and `IdReport` has the
   new fields `artifact_id`, `participants`, and `participant_refs`.

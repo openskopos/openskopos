@@ -608,7 +608,8 @@ no change to the format:
 
 The cases in `conformance/merge/` show a clean merge with a base, a conflict
 of two changes, a conflict of a change and a supersede, two documents that
-add the same ID, and two drafts with no base.
+add the same ID, two drafts with no base, and two documents that supersede
+the same item in different ways.
 
 ## 9. Rules that the schema cannot check
 
