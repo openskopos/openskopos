@@ -1385,7 +1385,7 @@ impl Commands<'_> {
                                 problems.push(
                                     Problem::rule("", "open-conflict", format!("open conflict: {c}"))
                                         .with_hint(
-                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                            "Accept one side of each conflict with skopos resolve, or set status in the file.",
                                         ),
                                 );
                             }
@@ -1484,7 +1484,7 @@ impl Commands<'_> {
                                             format!("open conflict: {c}"),
                                         )
                                         .with_hint(
-                                            "Accept one item of the pair with skopos resolve, or set status in the file.",
+                                            "Accept one side of each conflict with skopos resolve, or set status in the file.",
                                         ),
                                     );
                                 }
@@ -2262,7 +2262,7 @@ impl Commands<'_> {
                     self.err(&format!("{}: no open conflicts.", file.display()));
                 } else {
                     self.err(&format!(
-                        "{}: {} open. Accept one item of each pair with skopos resolve, or set status in the file.",
+                        "{}: {} open. Accept one side of each conflict with skopos resolve, or set status in the file.",
                         file.display(),
                         plural(open.len(), "conflict")
                     ));
@@ -2306,7 +2306,7 @@ impl Commands<'_> {
             } else if total_open > 0 {
                 let with_open = results.iter().filter(|r| !r.conflicts.is_empty()).count();
                 self.err(&format!(
-                    "{} open in {} of {}. Accept one item of each pair with skopos resolve, or set status in the file.",
+                    "{} open in {} of {}. Accept one side of each conflict with skopos resolve, or set status in the file.",
                     plural(total_open, "conflict"),
                     with_open,
                     plural(files.len(), "file")

@@ -668,7 +668,14 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
                         strip.push((p.to_string(), x.to_string()));
                         copy(o, &mut g, &mut new_ids)?;
                     }
-                    None => g.other.push((new_ids[o].clone(), o.to_string())),
+                    // An item that the other changed and main removed
+                    // keeps its ID; a new item has its new ID.
+                    None if readded.contains(o) => g.other.push((o.to_string(), o.to_string())),
+                    None => {
+                        if let Some(new) = new_ids.get(o) {
+                            g.other.push((new.clone(), o.to_string()));
+                        }
+                    }
                 }
             }
             let mut seen = BTreeSet::new();
@@ -714,7 +721,10 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
             continue;
         }
         if three_way && b_by.contains_key(id) && !o_by.contains_key(id) {
-            if !groups.iter().any(|g| g.main == [*id]) {
+            if !groups
+                .iter()
+                .any(|g| g.kind == ConflictKind::RemovedInOther && g.base == *id)
+            {
                 // The other document removed it, and main did not change it.
                 continue;
             }
@@ -820,7 +830,13 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
             _ => {
                 for m in &g.main {
                     for o in &g.other {
-                        conflicts.push(conflict(Some(m), Some(o)));
+                        // A pair can be in two groups, or also be a change
+                        // of one item: it is one conflict.
+                        if !conflicts.iter().any(|c: &Conflict| {
+                            c.main.as_ref() == Some(m) && c.other.as_ref() == Some(&o.0)
+                        }) {
+                            conflicts.push(conflict(Some(m), Some(o)));
+                        }
                     }
                 }
             }
@@ -842,8 +858,11 @@ pub fn merge(main: &Value, other: &Value, options: &Options) -> Result<Merge, Pr
                 ConflictKind::RemovedInMain => &c.other,
                 _ => &c.main,
             };
-            if let Some(b) = base_id.as_deref().and_then(|id| b_by.get(id)) {
-                c.base_text = Some(str_of(b, "text").to_string());
+            if c.base_text.is_none() {
+                c.base_text = base_id
+                    .as_deref()
+                    .and_then(|id| b_by.get(id))
+                    .map(|b| str_of(b, "text").to_string());
             }
         }
     }
@@ -1160,6 +1179,13 @@ pub fn resolve(doc: &mut Value, id: &str) -> Result<Resolved, Problem> {
             format!("{both} is on both sides of the conflict of {id}: set the status of its items in the file"),
         ));
     }
+    // The other items in the order of the document.
+    let order = |list: &mut Vec<String>, first: usize| {
+        let at = |id: &String| items_by_id(doc).iter().position(|(i, _)| i == id);
+        list[first..].sort_by_key(at);
+    };
+    order(&mut mine, 1);
+    order(&mut theirs, 0);
     if let Some(items) = doc.get_mut("items").and_then(Value::as_array_mut) {
         for item in items {
             let status = match item.get("id").and_then(Value::as_str) {
@@ -1492,6 +1518,43 @@ mod tests {
             .iter()
             .all(|c| c.kind == ConflictKind::RemovedInOther));
         assert_eq!(merge::conflicts(&m.doc).len(), 2);
+
+        // The other changed FR2, which main removed, and made it supersede
+        // FR1, which main replaced with FR3. No panic: FR2 keeps its ID.
+        let main = doc("pa_1", 2, json!([sup("FR3", "New.", &["FR1"])]));
+        let other = doc("pa_2", 1, json!([sup("FR2", "Keep, changed.", &["FR1"])]));
+        let mut m = merge(&main, &other, &options).unwrap();
+        assert_eq!(statuses(&m.doc), ["FR3:proposed", "FR2:proposed"]);
+        resolve(&mut m.doc, "FR2").unwrap();
+        assert_eq!(statuses(&m.doc), ["FR3:rejected", "FR2:accepted"]);
+
+        // Main changed FR1; the other removed it and made FR2, which both
+        // keep, its replacement. FR1 stays, with FR2 on its side.
+        let main = doc(
+            "pa_1",
+            2,
+            json!([req("FR1", "Old, changed."), req("FR2", "Keep.")]),
+        );
+        let other = doc("pa_2", 1, json!([sup("FR2", "Keep.", &["FR1"])]));
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(
+            statuses(&m.doc),
+            ["FR1:proposed", "FR2:proposed", "FR3:proposed"]
+        );
+        assert_eq!(m.conflicts.len(), 2);
+        assert_eq!(merge::conflicts(&m.doc).len(), 2);
+        assert!(m
+            .conflicts
+            .iter()
+            .all(|c| c.base_text.as_deref() == Some("Old.")));
+
+        // Each side replaces FR1 and FR2 with one item: one conflict, not one
+        // for each replaced item.
+        let main = doc("pa_1", 2, json!([sup("FR3", "Main's.", &["FR1", "FR2"])]));
+        let other = doc("pa_2", 1, json!([sup("FR3", "Other's.", &["FR1", "FR2"])]));
+        let m = merge(&main, &other, &options).unwrap();
+        assert_eq!(m.conflicts.len(), 1, "{:?}", m.conflicts);
+        assert_eq!(merge::conflicts(&m.doc).len(), 1);
     }
 
     fn other_split() -> Value {

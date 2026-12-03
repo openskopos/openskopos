@@ -16,6 +16,7 @@ const exampleNames: Record<string, string> = {
   "id-collision": "Both added an item with the same ID",
   "two-drafts": "Two separate drafts, no common base",
   "supersede-supersede": "Both replaced the same item",
+  "supersede-split": "One replaced the item, one split it",
 };
 type Choice = "main" | "other" | "both";
 
@@ -65,11 +66,15 @@ export function Merge({ go }: { go: Go; incoming?: Handoff }) {
     const r = result.r;
     if (!r) return undefined;
     let doc = r.doc;
+    const applied = new Set<number>();
     for (const [i, choice] of Object.entries(choices)) {
       const k = r.conflicts[Number(i)];
-      if (!k) continue;
+      if (!k || applied.has(Number(i))) continue;
+      // One choice settles the cards that share an item: resolve settles them together.
+      const group = linked(r.conflicts, Number(i));
+      group.forEach((g) => applied.add(g));
       try {
-        if (choice === "both") doc = acceptBoth(doc, k);
+        if (choice === "both") for (const g of group) doc = acceptBoth(doc, r.conflicts[g]);
         else {
           const id = choice === "main" ? k.main : k.other;
           if (!id) continue;
@@ -96,7 +101,7 @@ export function Merge({ go }: { go: Go; incoming?: Handoff }) {
       else if (e.key === "k") setAt((x) => Math.max(0, x - 1));
       else if (["1", "2", "3"].includes(e.key)) {
         const choice = (["main", "other", "both"] as Choice[])[Number(e.key) - 1];
-        setChoices((cs) => ({ ...cs, [at]: choice }));
+        setChoices((cs) => withGroup(cs, conflicts, at, choice));
         setAt((x) => Math.min(conflicts.length - 1, x + 1));
       } else return;
       e.preventDefault();
@@ -107,8 +112,9 @@ export function Merge({ go }: { go: Go; incoming?: Handoff }) {
   useEffect(() => document.querySelector(`[data-conflict="${at}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [at]);
 
   const choose = (i: number, c: Choice) => {
-    setChoices({ ...choices, [i]: c });
-    const nextOpen = conflicts.findIndex((_, k) => k > i && !choices[k]);
+    const next = withGroup(choices, conflicts, i, c);
+    setChoices(next);
+    const nextOpen = conflicts.findIndex((_, k) => k > i && !next[k]);
     if (nextOpen >= 0) setAt(nextOpen);
   };
   const items = (d: Document | undefined) => ((d?.items ?? []) as Item[]);
@@ -211,7 +217,7 @@ export function Merge({ go }: { go: Go; incoming?: Handoff }) {
                     <span class="muted">{kindText(k)}</span>
                     <span class="grow" />
                     {choice ? (
-                      <button type="button" class="link" onClick={() => setChoices(omit(choices, i))}>
+                      <button type="button" class="link" onClick={() => setChoices(linked(conflicts, i).reduce(omit, choices))}>
                         Undo
                       </button>
                     ) : (
@@ -282,6 +288,26 @@ function acceptBoth(doc: Document, k: MergeConflict): Document {
   for (const it of (d.items ?? []) as Item[]) if (it.id === k.main || it.id === k.other) it.status = "accepted";
   return d;
 }
+
+/** The indexes of the conflicts linked to conflict `i` by shared items, `i` first. */
+function linked(conflicts: MergeConflict[], i: number): number[] {
+  const group = [i];
+  for (let n = 0; n < group.length; n++) {
+    const k = conflicts[group[n]];
+    conflicts.forEach((c, j) => {
+      if (group.includes(j)) return;
+      const ids = [c.main, c.other].filter(Boolean);
+      if (ids.includes(k.main) || ids.includes(k.other)) group.push(j);
+    });
+  }
+  return group;
+}
+
+/** The choices with `c` for conflict `i` and every conflict linked to it. */
+const withGroup = (choices: Record<number, Choice>, conflicts: MergeConflict[], i: number, c: Choice): Record<number, Choice> => ({
+  ...choices,
+  ...Object.fromEntries(linked(conflicts, i).map((k) => [k, c])),
+});
 
 const omit = <T,>(o: Record<number, T>, k: number) => Object.fromEntries(Object.entries(o).filter(([x]) => Number(x) !== k)) as Record<number, T>;
 const errorText = (e: unknown) => {

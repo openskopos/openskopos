@@ -294,7 +294,7 @@ export function createTools({ sk, limits, specText }) {
       name: "merge",
       title: "Merge two documents",
       description:
-        "Merge another document into main. Gives the next version of main as a draft, with each conflict as a pair of proposed items. Resolve conflicts with the resolve tool. Give `base`, the common earlier version, for a three-way merge.",
+        "Merge another document into main. Gives the next version of main as a draft, with the items of each conflict as proposed items. Resolve each conflict with the resolve tool, which accepts one side of it. Give `base`, the common earlier version, for a three-way merge.",
       inputSchema: {
         type: "object",
         properties: {
