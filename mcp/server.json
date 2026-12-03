@@ -4,6 +4,31 @@
   "title": "OpenSkopos",
   "description": "Check, fix, convert, compare and merge OpenSkopos decision documents. No account needed.",
   "websiteUrl": "https://openskopos.org/docs/mcp/",
+  "icons": [
+    {
+      "src": "https://openskopos.org/icon-light.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ],
+      "theme": "light"
+    },
+    {
+      "src": "https://openskopos.org/icon-dark.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ],
+      "theme": "dark"
+    },
+    {
+      "src": "https://openskopos.org/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/openskopos/openskopos",
     "source": "github",
