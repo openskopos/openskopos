@@ -58,13 +58,18 @@ skopos edit spec.skopos.json Q1 --set answer="Downgrade at year end."
 skopos supersede spec.skopos.json D1 --text "Refund the difference monthly."
 ```
 
+- `skopos search <query> decisions/` searches current documents and
+  `.skopos.jsonl.zst` archives together in one call. Hits are tagged `[current]`
+  or `[archive]` with their latest status (`accepted`, `proposed`, `rejected`)
+  and show when a newer item superseded or removed them. Use it whenever old
+  code, old docs or a teammate mentions something missing from the current spec.
 - `--set FIELD=VALUE` sets any field. Values starting with `[`, `{` or `"`, or
   `true`/`false`/`null`, are parsed as JSON; quote text that starts with those
   as JSON (`--set 'detail="[draft] ..."'`). `FIELD=` clears the field.
 - `edit` never changes `id` or `type`; use `supersede` when meaning changes.
 - To answer an open question, add a `decision` with `--ref resolves:Q1` and
   set the question's `answer`. Same for a critique with `resolution`.
-- Add `--json` to `show` and `list` for JSON output.
+- Add `--json` to `search`, `show` and `list` for JSON output.
 - Editing a Markdown file rewrites it in canonical layout; if that would drop
   unstructured text, `skopos` stops and names the lines (move text into an
   item or ask before using `--force`).
