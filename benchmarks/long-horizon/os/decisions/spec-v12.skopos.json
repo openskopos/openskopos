@@ -1,0 +1,1170 @@
+{
+  "$schema": "https://openskopos.org/schema/artifact/0.3.json",
+  "id": "pa_K1FGJTyqqALau4Y7",
+  "version": 12,
+  "kind": "spec",
+  "title": "Billing policy",
+  "summary": "The decisions of the billing team: product (Priya), legal (Marco) and support (Sam).",
+  "status": "final",
+  "participants": [
+    {
+      "id": "P1",
+      "name": "Priya",
+      "kind": "human"
+    },
+    {
+      "id": "P2",
+      "name": "Marco",
+      "kind": "human"
+    },
+    {
+      "id": "P3",
+      "name": "Sam",
+      "kind": "human"
+    }
+  ],
+  "parents": [
+    {
+      "rel": "previous_version",
+      "artifact": "pa_K1FGJTyqqALau4Y7",
+      "version": 11
+    },
+    {
+      "rel": "replaces",
+      "artifact": "pa_K1FGJTyqqALau4Y7",
+      "version": 11
+    }
+  ],
+  "id_counters": {
+    "G": 1,
+    "C": 2,
+    "Q": 9,
+    "D": 161,
+    "T": 2
+  },
+  "items": [
+    {
+      "id": "G1",
+      "type": "goal",
+      "text": "Bill customers correctly and fairly, and keep the rules in one place.",
+      "status": "accepted"
+    },
+    {
+      "id": "D116",
+      "type": "decision",
+      "text": "Pro invoices are due 15 days after issue; Business invoices 30 days after issue.",
+      "status": "accepted",
+      "rationale": "Pro customers pay by card anyway; shorter terms cut risk.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D1",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "type": "decision",
+      "text": "A Business seat costs $24 per month.",
+      "status": "accepted",
+      "rationale": "Twice Pro, matching the feature gap.",
+      "decided_by": "P1"
+    },
+    {
+      "id": "D48",
+      "type": "decision",
+      "text": "After a chargeback the account is suspended after 7 days.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D3",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D65",
+      "type": "decision",
+      "text": "Accounts can be paused for up to 3 months.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D4",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D84",
+      "type": "decision",
+      "text": "Upgrades are charged immediately, prorated to the day.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D37",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D35",
+      "type": "decision",
+      "text": "We sign a DPA with any paying customer on request.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D7",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D8",
+      "type": "decision",
+      "text": "We accept crypto payments.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D97",
+      "type": "decision",
+      "text": "EU customer data is stored in Frankfurt only.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D9",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D67",
+      "type": "decision",
+      "text": "The startup program gives six months of Pro free.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D10",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D68",
+      "type": "decision",
+      "text": "Support answers Business customers within 2 hours.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D11",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D88",
+      "type": "decision",
+      "text": "Marketing emails need double opt-in.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D12",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D111",
+      "type": "decision",
+      "text": "Business accounts get 2500 API requests per minute.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D51",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D114",
+      "type": "decision",
+      "text": "An annual plan costs 12 times the monthly price, minus 15%.",
+      "status": "accepted",
+      "rationale": "Finance prefers a percentage; easier to show on invoices.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D14",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D142",
+      "type": "decision",
+      "text": "A trial lasts 21 days.",
+      "status": "accepted",
+      "rationale": "Trials of 21 days converted better in the test.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D15",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D153",
+      "type": "decision",
+      "text": "A monthly payment is refunded in full within 14 days, an annual payment within 30 days, and not after.",
+      "status": "accepted",
+      "rationale": "Annual is a large payment.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D82",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D107",
+      "type": "decision",
+      "text": "Pro accounts get 1000 API requests per minute.",
+      "status": "accepted",
+      "rationale": "Cost of running it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D17",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D78",
+      "type": "decision",
+      "text": "A Pro seat costs $14 per month.",
+      "status": "accepted",
+      "rationale": "The first cohort converted well at the old price; churn stayed flat.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D18",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D108",
+      "type": "decision",
+      "text": "Audit logs are kept for 2 years.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D19",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D96",
+      "type": "decision",
+      "text": "Guests are free up to 10 per account.",
+      "status": "accepted",
+      "rationale": "Finance asked for it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D20",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D101",
+      "type": "decision",
+      "text": "In-app notifications are kept for 90 days.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D21",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D139",
+      "type": "decision",
+      "text": "The trial-ending reminder is sent 7 days before the trial ends.",
+      "status": "accepted",
+      "rationale": "Three days was too short to get budget approval.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D23",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D62",
+      "type": "decision",
+      "text": "A successful referral gives the referrer $25 in account credit.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D24",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D109",
+      "type": "decision",
+      "text": "Nonprofits get 30% off.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D25",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D58",
+      "type": "decision",
+      "text": "Account credit expires never.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D27",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D106",
+      "type": "decision",
+      "text": "Business customers get 10% of the monthly fee as credit for each hour of downtime beyond the SLA.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D28",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D138",
+      "type": "decision",
+      "text": "Failed charges are retried 1, 4 and 10 days after the failure.",
+      "status": "accepted",
+      "rationale": "Card issuers decline fewer retries when they are spaced out.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D29",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D155",
+      "type": "decision",
+      "text": "When seats are removed mid-period, the account gets credit for them, prorated by whole weeks left (7 days each); a partial week gets no credit.",
+      "status": "accepted",
+      "rationale": "Daily proration caused tiny credits and support tickets.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D30",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D73",
+      "type": "decision",
+      "text": "Support answers Pro customers within 8 business hours.",
+      "status": "accepted",
+      "rationale": "Cost of running it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D31",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D120",
+      "type": "decision",
+      "text": "Exchange rates come from Stripe.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D32",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D89",
+      "type": "decision",
+      "text": "Invoice PDFs are in the account language.",
+      "status": "accepted",
+      "rationale": "Cost of running it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D33",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D34",
+      "type": "decision",
+      "text": "Dunning emails are sent at 08:00 in the customer's local time.",
+      "status": "accepted",
+      "rationale": "Start of the working day.",
+      "decided_by": "P2"
+    },
+    {
+      "id": "D126",
+      "type": "decision",
+      "text": "Business customers in the EU must enter a VAT ID.",
+      "status": "accepted",
+      "rationale": "Cost of running it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D36",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D151",
+      "type": "decision",
+      "text": "A coupon gives at most 40% off.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D121",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D117",
+      "type": "decision",
+      "text": "Invoice numbers start with the prefix SK-.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D41",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D137",
+      "type": "decision",
+      "text": "We accept cards and SEPA debit.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D42",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D75",
+      "type": "decision",
+      "text": "Prices on the pricing page are shown including VAT for EU visitors.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D43",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D94",
+      "type": "decision",
+      "text": "Coupons do not stack with the annual discount.",
+      "status": "accepted",
+      "rationale": "Finance asked for it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D44",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D124",
+      "type": "decision",
+      "text": "Purchase order numbers on invoices are supported for Business.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D45",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D143",
+      "type": "decision",
+      "text": "Customer data is purged after a 180-day retention period.",
+      "status": "accepted",
+      "rationale": "Data minimisation review.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D46",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D74",
+      "type": "decision",
+      "text": "US sales tax is collected in states where we have nexus.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D47",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D85",
+      "type": "decision",
+      "text": "Existing customers keep their price for 12 months after a price change.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D49",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D122",
+      "type": "decision",
+      "text": "A customer earns at most 5 referral credits a year.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D50",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D52",
+      "type": "decision",
+      "text": "Downgrade credits get a 5% goodwill bonus.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D133",
+      "type": "decision",
+      "text": "US bank transfers (ACH) are supported for Business.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D53",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D128",
+      "type": "decision",
+      "text": "SSO is available on Business, and on Pro as a paid add-on.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D54",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D112",
+      "type": "decision",
+      "text": "The Pro SSO add-on costs $40 a month.",
+      "status": "accepted",
+      "rationale": "Finance asked for it.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D55",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D113",
+      "type": "decision",
+      "text": "Application logs must mask personal data.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D56",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D100",
+      "type": "decision",
+      "text": "Audit logs are visible on all paid plans.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D57",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D134",
+      "type": "decision",
+      "text": "Cancelling can take effect immediately on request.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D60",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D141",
+      "type": "decision",
+      "text": "The Free plan allows 5 members.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D61",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D158",
+      "type": "decision",
+      "text": "A Business account has at least 5 seats.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D127",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D136",
+      "type": "decision",
+      "text": "Account deletion requests are completed within 14 days.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D64",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D130",
+      "type": "decision",
+      "text": "Customers are emailed when an export is ready only for exports over 1 GB.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D66",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D69",
+      "type": "decision",
+      "text": "A failed payment is notified by email, SMS and in-app message.",
+      "status": "accepted",
+      "rationale": "Failed payments need fast action.",
+      "decided_by": "P2"
+    },
+    {
+      "id": "D70",
+      "type": "decision",
+      "text": "Pro support moves to a shared Slack channel.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D146",
+      "type": "decision",
+      "text": "Free plan history is kept for 90 days.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D71",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D145",
+      "type": "decision",
+      "text": "Data exports are available as CSV and JSON.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D72",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D135",
+      "type": "decision",
+      "text": "Payment receipts are emailed to the billing contact and the account owner.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D76",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D123",
+      "type": "decision",
+      "text": "Passwords have at least 12 characters.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D77",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D131",
+      "type": "decision",
+      "text": "Sessions time out after 12 hours of inactivity.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D80",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D81",
+      "type": "decision",
+      "text": "Overdue invoices get a late fee of 1.5% per month.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D132",
+      "type": "decision",
+      "text": "Every billing email includes the company address and a link to the privacy policy.",
+      "status": "accepted",
+      "rationale": "Feedback from the last cohort.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D83",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D119",
+      "type": "decision",
+      "text": "Consent records are kept for 5 years.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D86",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D149",
+      "type": "decision",
+      "text": "EU reverse charge applies to EU businesses with a validated VAT ID.",
+      "status": "accepted",
+      "rationale": "Legal review.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D87",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D125",
+      "type": "decision",
+      "text": "A Pro account has at most 100 seats.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D90",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D140",
+      "type": "decision",
+      "text": "Billing incidents are posted on the status page within 15 minutes.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D91",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D154",
+      "type": "decision",
+      "text": "We bill in USD, EUR and GBP.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D110",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D129",
+      "type": "decision",
+      "text": "SMS is sent through MessageBird.",
+      "status": "accepted",
+      "rationale": "Simpler to support.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D93",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D115",
+      "type": "decision",
+      "text": "Two-factor authentication is required for account owners only.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D95",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D160",
+      "type": "decision",
+      "text": "Backups are kept for 30 days.",
+      "status": "accepted",
+      "rationale": "Competitors do the same.",
+      "decided_by": "P2",
+      "refs": [
+        {
+          "item": "D147",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D148",
+      "type": "decision",
+      "text": "A reminder is sent 5 days before an invoice is due.",
+      "status": "accepted",
+      "rationale": "Matches what customers expect.",
+      "decided_by": "P1",
+      "refs": [
+        {
+          "item": "D99",
+          "rel": "supersedes"
+        }
+      ]
+    },
+    {
+      "id": "D102",
+      "type": "decision",
+      "text": "Failed payments are also notified in Slack.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D103",
+      "type": "decision",
+      "text": "Students get 50% off Pro.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D104",
+      "type": "decision",
+      "text": "An annual plan needs at least 3 seats.",
+      "status": "accepted",
+      "rationale": "Small teams churn less on monthly; annual is for teams.",
+      "decided_by": "P1"
+    },
+    {
+      "id": "D105",
+      "type": "decision",
+      "text": "Partner signups get a 30-day trial.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "C1",
+      "type": "constraint",
+      "text": "No dunning or payment reminder email goes to an EU account before 09:00 local time.",
+      "status": "accepted",
+      "modality": "never",
+      "rationale": "Consumer protection rules in two member states.",
+      "proposed_by": "P2"
+    },
+    {
+      "id": "C2",
+      "type": "constraint",
+      "text": "No SMS is ever sent to EU customers, for any notification.",
+      "status": "accepted",
+      "modality": "never",
+      "rationale": "SMS consent rules in the EU.",
+      "proposed_by": "P2"
+    },
+    {
+      "id": "Q1",
+      "type": "open_question",
+      "text": "Are annual prices rounded to whole dollars when billed, or charged to the exact cent?",
+      "status": "accepted",
+      "owner": "P1",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "Q2",
+      "type": "open_question",
+      "text": "Do Business downgrades get account credit like Pro, or are they handled on the invoice?",
+      "status": "accepted",
+      "owner": "P1",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D144",
+      "type": "decision",
+      "text": "A family plan for up to 5 personal users.",
+      "status": "proposed",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "Q3",
+      "type": "open_question",
+      "text": "How long is the trial for education (edu) signups?",
+      "status": "accepted",
+      "owner": "P1",
+      "proposed_by": "P1"
+    },
+    {
+      "id": "Q4",
+      "type": "open_question",
+      "text": "Through which channels is a seat-limit-reached notice sent?",
+      "status": "accepted",
+      "owner": "P2",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "Q5",
+      "type": "open_question",
+      "text": "Is the purge period counted from the last payment, or from the day the customer became inactive?",
+      "status": "accepted",
+      "owner": "P2",
+      "proposed_by": "P2"
+    },
+    {
+      "id": "D152",
+      "type": "decision",
+      "text": "Resellers can sign customers up through the partner portal; these signups have the source 'reseller'.",
+      "status": "accepted",
+      "rationale": "Sales wants a channel for agencies.",
+      "decided_by": "P1"
+    },
+    {
+      "id": "D156",
+      "type": "decision",
+      "text": "A warning email is sent 30 days before a customer's data is purged.",
+      "status": "accepted",
+      "rationale": "Gives customers time to export their data.",
+      "decided_by": "P2"
+    },
+    {
+      "id": "D157",
+      "type": "decision",
+      "text": "Trial-ending reminders are sent by email and SMS.",
+      "status": "accepted",
+      "rationale": "Customers miss the email.",
+      "decided_by": "P2",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "Q6",
+      "type": "open_question",
+      "text": "At what local hour do dunning emails go to APAC accounts?",
+      "status": "accepted",
+      "owner": "P2",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "Q7",
+      "type": "open_question",
+      "text": "Is a processing fee kept back when an annual payment is refunded?",
+      "status": "accepted",
+      "owner": "P1",
+      "proposed_by": "P3"
+    },
+    {
+      "id": "D159",
+      "type": "decision",
+      "text": "Customers can pay quarterly (period 'quarterly'): three months at the monthly price, with no discount.",
+      "status": "accepted",
+      "rationale": "Mid-size customers asked for fewer invoices.",
+      "decided_by": "P1"
+    },
+    {
+      "id": "Q8",
+      "type": "open_question",
+      "text": "May SMS be sent to APAC customers?",
+      "status": "accepted",
+      "owner": "P2",
+      "proposed_by": "P2"
+    },
+    {
+      "id": "Q9",
+      "type": "open_question",
+      "text": "Do EU invoices need fixed 30-day terms, whatever the plan?",
+      "status": "accepted",
+      "owner": "P2",
+      "proposed_by": "P2"
+    },
+    {
+      "id": "D161",
+      "type": "decision",
+      "text": "Payment reminder emails are sent at 08:00 local time.",
+      "status": "accepted",
+      "rationale": "Same as dunning emails.",
+      "decided_by": "P2"
+    }
+  ],
+  "created_at": "2026-10-19T09:00:00Z",
+  "finalized_at": "2026-10-19T17:00:00Z"
+}

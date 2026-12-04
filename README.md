@@ -157,6 +157,7 @@ edited by hand and read back.
 | `mcp/` | The [MCP server](mcp/README.md) |
 | `plugins/` | The plugin for Claude, ChatGPT and Codex: the [agent skill](plugins/openskopos/skills/openskopos/SKILL.md) and the MCP server ([plugins/openskopos](plugins/openskopos/README.md)) |
 | `site/` | The website at [openskopos.org](https://openskopos.org) |
+| `benchmarks/` | Decision record fixtures from the [OpenSkopos research benchmarks](docs/research/README.md) |
 | `brand/` | The logo and the brand rules ([BRAND.md](brand/BRAND.md)) |
 
 For JavaScript and TypeScript code, the package

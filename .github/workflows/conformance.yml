@@ -43,6 +43,7 @@ jobs:
               - "!site/**"
               - "!docs/**"
               - "!plugins/**"
+              - "!benchmarks/**"
 
   # All packages have one version, and its major and minor numbers are the
   # format version. See "Versions" in CONTRIBUTING.md.
