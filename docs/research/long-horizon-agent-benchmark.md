@@ -1,6 +1,6 @@
 # Long-horizon agent benchmark: OpenSkopos vs. living docs and team threads
 
-By [Joe Corcoran](https://clarvelo.com/authors/joe-corcoran) · December 4, 2026
+By [Joe Corcoran](https://clarvelo.com/authors/joe-corcoran) · 4 December 2026
 
 Over a six-month simulated project and 19 coding tickets done in sequence, repeated across three independent full runs (228 agent sessions in total), Claude Code with OpenSkopos passed 99.2% of hidden tests (235 of 237). It made 2 policy mistakes across all three runs, read less than half as much record text as any other method with zero clipped reads, and cost $4.79 in total API list-price equivalent, lower than every other setup. The closest match to how most engineering teams work, a design doc updated after meetings alongside chat and ticket exports, passed 77.6% (184 of 237) and made 23 policy mistakes.
 
