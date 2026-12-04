@@ -35,11 +35,13 @@ abs_out=$(cd "$out" && pwd)
 )
 echo "site/tools -> /tools/"
 
-# The agent skill, for download at /skills/openskopos/SKILL.md. It lives in
-# the plugin folder (plugins/openskopos). The page
-# /docs/skill/ shows its text.
+# The agent skill, for download at /skills/openskopos/ (SKILL.md plus
+# references/*.md) and as a single archive at /skills/openskopos.tar.gz.
+# It lives in the plugin folder (plugins/openskopos). The page /docs/skill/
+# shows SKILL.md and links to the reference guides.
 mkdir -p "$out/skills"
 cp -R plugins/openskopos/skills/openskopos "$out/skills/openskopos"
+tar -czf "$out/skills/openskopos.tar.gz" -C plugins/openskopos/skills openskopos
 
 # The diagrams of the documentation. The HTML pages inline them; the Markdown
 # copies link to them here.
@@ -251,6 +253,9 @@ url() {
     url "/$folder/" "$(lastmod "$source")"
   done
   url /skills/openskopos/SKILL.md "$(lastmod plugins/openskopos/skills/openskopos/SKILL.md)"
+  for ref in plugins/openskopos/skills/openskopos/references/*.md; do
+    url "/skills/openskopos/references/$(basename "$ref")" "$(lastmod "$ref")"
+  done
   echo '</urlset>'
 } > "$out/sitemap.xml"
 echo "sitemap.xml: $(grep -c '<loc>' "$out/sitemap.xml") pages"
@@ -289,7 +294,7 @@ pages_in() {
   echo "## Documentation"
   echo
   pages_in guide "guide/*" docs "docs/*" changelog
-  link "SKILL.md" "$site/skills/openskopos/SKILL.md" "The agent skill itself: how an AI coding agent records decisions in the OpenSkopos format and checks, versions and merges them with the skopos tool."
+  link "SKILL.md" "$site/skills/openskopos/SKILL.md" "The agent skill itself: how an AI coding agent records decisions in the OpenSkopos format and checks, versions and merges them with the skopos tool. Detailed guides live under $site/skills/openskopos/references/."
   echo
   echo "## Tools"
   echo
