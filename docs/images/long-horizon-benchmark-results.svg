@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skd wide" viewBox="0 0 640 330" width="640" height="330" role="img" aria-label="Long-horizon benchmark results across three independent runs (237 hidden tests per setup). OpenSkopos passed 99.2% (235/237) at $4.79 total cost with 0 clipped reads. Living doc (ideal) passed 97.0% (230/237) at $5.10 with 66 clipped reads. Threads only passed 83.5% (198/237) at $6.73 with 24 clipped reads. Doc + threads passed 77.6% (184/237) at $6.59 with 79 clipped reads.">
+<style>
+.skd{--skd-ink:var(--ink,#242433);--skd-muted:var(--muted,#52525B);--skd-dot:var(--dot,#E8512F);--skd-line:var(--line,#E7DCC9);--skd-card:var(--code-bg,#F7EEDD);--skd-bg:var(--bg,#FFF7EA);--skd-bar:#B8B0A0}
+@media (prefers-color-scheme:dark){.skd{--skd-ink:var(--ink,#FAFAFA);--skd-muted:var(--muted,#A1A1AA);--skd-dot:var(--dot,#FF6848);--skd-line:var(--line,#3F3F46);--skd-card:var(--code-bg,#27272A);--skd-bg:var(--bg,#18181B);--skd-bar:#52525B}}
+.skd text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--skd-ink)}
+.skd .m{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.skd .t{font-size:14px;font-weight:600}
+.skd .s{fill:var(--skd-muted);font-size:12px}
+.skd .k{font-size:11px;font-weight:600;letter-spacing:.05em;fill:var(--skd-muted)}
+.skd .o{fill:var(--skd-dot);font-weight:600}
+.skd .track{fill:var(--skd-card)}
+.skd .bar{fill:var(--skd-bar)}
+.skd .bar-os{fill:var(--skd-dot)}
+.skd .rule{stroke:var(--skd-line);stroke-width:1}
+</style>
+
+<text x="0" y="16" class="t">Hidden tests passed across three full runs (237 tests per setup)</text>
+<text x="0" y="34" class="s">Claude Code with Sonnet 5.5 · 19 sequential tickets per run · 228 sessions total</text>
+
+<text x="0" y="64" class="k">SETUP</text>
+<text x="148" y="64" class="k">PASS RATE</text>
+<text x="530" y="64" text-anchor="end" class="k">COST (3 RUNS)</text>
+<text x="640" y="64" text-anchor="end" class="k">CLIPPED READS</text>
+<line x1="0" y1="72" x2="640" y2="72" class="rule"/>
+
+<!-- Row 1: OpenSkopos 99.2% (235/237), $4.79, 0 clipped -->
+<text x="0" y="102" class="o">OpenSkopos</text>
+<rect x="148" y="86" width="240" height="22" rx="4" class="track"/>
+<rect x="148" y="86" width="238" height="22" rx="4" class="bar-os"/>
+<text x="396" y="102" class="m o">99.2%</text>
+<text x="530" y="102" text-anchor="end" class="m o">$4.79</text>
+<text x="640" y="102" text-anchor="end" class="m o">0</text>
+<text x="148" y="122" class="s">235/237 passed · 2 policy mistakes · 843k chars read</text>
+<line x1="0" y1="134" x2="640" y2="134" class="rule"/>
+
+<!-- Row 2: Living doc (ideal) 97.0% (230/237), $5.10, 66 clipped -->
+<text x="0" y="164">Living doc (ideal)</text>
+<rect x="148" y="148" width="240" height="22" rx="4" class="track"/>
+<rect x="148" y="148" width="233" height="22" rx="4" class="bar"/>
+<text x="396" y="164" class="m">97.0%</text>
+<text x="530" y="164" text-anchor="end" class="m">$5.10</text>
+<text x="640" y="164" text-anchor="end" class="m">66</text>
+<text x="148" y="184" class="s">230/237 passed · 3 policy mistakes · 1,476k chars + 6.2 MB spilled</text>
+<line x1="0" y1="196" x2="640" y2="196" class="rule"/>
+
+<!-- Row 3: Threads only 83.5% (198/237), $6.73, 24 clipped -->
+<text x="0" y="226">Threads only</text>
+<rect x="148" y="210" width="240" height="22" rx="4" class="track"/>
+<rect x="148" y="210" width="200" height="22" rx="4" class="bar"/>
+<text x="396" y="226" class="m">83.5%</text>
+<text x="530" y="226" text-anchor="end" class="m">$6.73</text>
+<text x="640" y="226" text-anchor="end" class="m">24</text>
+<text x="148" y="246" class="s">198/237 passed · 18 policy mistakes · 1,918k chars + 1.6 MB spilled</text>
+<line x1="0" y1="258" x2="640" y2="258" class="rule"/>
+
+<!-- Row 4: Doc + threads 77.6% (184/237), $6.59, 79 clipped -->
+<text x="0" y="288">Doc + threads</text>
+<rect x="148" y="272" width="240" height="22" rx="4" class="track"/>
+<rect x="148" y="272" width="186" height="22" rx="4" class="bar"/>
+<text x="396" y="288" class="m">77.6%</text>
+<text x="530" y="288" text-anchor="end" class="m">$6.59</text>
+<text x="640" y="288" text-anchor="end" class="m">79</text>
+<text x="148" y="308" class="s">184/237 passed · 23 policy mistakes · 1,947k chars + 7.0 MB spilled</text>
+</svg>
