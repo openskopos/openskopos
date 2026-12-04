@@ -1,43 +1,46 @@
 # Agent skill
 
 This skill teaches an AI coding agent to record decisions in the OpenSkopos
-format. It shows the agent how to write a document, read and change items by
-ID with the `skopos` tool, check and fix it, make new versions, search and
-compact the history, and merge several documents into one. It is
-one file in the [Agent Skills](https://agentskills.io) format, so it works in
-Claude Code, Codex, Amp, Cursor, GitHub Copilot, Gemini CLI and other agents
-that read skills.
+format. It shows the agent how to read and change items by ID with the `skopos`
+tool, check and fix documents, write new specs, make new versions, search and
+compact the history, and merge several documents into one.
 
-[Download SKILL.md](../plugins/openskopos/skills/openskopos/SKILL.md)
+The skill follows the [Agent Skills](https://agentskills.io) format, so it works
+in Claude Code, Codex, Amp, Cursor, GitHub Copilot, Gemini CLI and other agents
+that read skills. `SKILL.md` stays short so it uses less context on routine
+tasks, and four files under `references/` hold the detailed guides that an agent
+loads only when needed.
+
+[Download the skill archive (openskopos.tar.gz)](../plugins/openskopos/skills/openskopos)
 
 ## Install
 
-Put the file in a folder named `openskopos` in the skills folder of your
-agent:
+The [skills CLI](https://github.com/vercel-labs/skills) installs the skill
+folder (both `SKILL.md` and `references/`) for the agents it finds on your
+computer:
+
+```bash
+npx skills add openskopos/openskopos
+```
+
+Or unpack the archive into the skills folder of your agent:
 
 | Agent | In a project | For all your projects |
 |---|---|---|
-| Claude Code | `.claude/skills/openskopos/SKILL.md` | `~/.claude/skills/openskopos/SKILL.md` |
-| Codex, Amp, Cursor, GitHub Copilot, Gemini CLI | `.agents/skills/openskopos/SKILL.md` | `~/.agents/skills/openskopos/SKILL.md` |
+| Claude Code | `.claude/skills/openskopos/` | `~/.claude/skills/openskopos/` |
+| Codex, Amp, Cursor, GitHub Copilot, Gemini CLI | `.agents/skills/openskopos/` | `~/.agents/skills/openskopos/` |
 
 For example, to add it to a project for Codex, Amp and the other agents in
 the second row:
 
 ```bash
-mkdir -p .agents/skills/openskopos
-curl -sSLf -o .agents/skills/openskopos/SKILL.md https://openskopos.org/skills/openskopos/SKILL.md
+mkdir -p .agents/skills
+curl -sSLf https://openskopos.org/skills/openskopos.tar.gz | tar -xz -C .agents/skills
 ```
 
-Commit the file, so everyone who works in the project gets the skill. The
+Commit the folder, so everyone who works in the project gets the skill. The
 agent uses the [skopos tool](install.md) if it is installed, and otherwise
 `npx @openskopos/cli` or the [browser tools](https://openskopos.org/tools/).
-
-The [skills CLI](https://github.com/vercel-labs/skills) installs the skill
-for the agents that it finds on your computer:
-
-```bash
-npx skills add openskopos/openskopos
-```
 
 In Claude Code, you can install the skill and the MCP server together as a
 plugin:
@@ -91,4 +94,11 @@ Codex, Amp, Cursor, VS Code and Claude.
 
 ## The skill
 
-The whole text of [SKILL.md](../plugins/openskopos/skills/openskopos/SKILL.md):
+Reference guides bundled under `references/`:
+
+- [install.md](../plugins/openskopos/skills/openskopos/references/install.md): installing `skopos` on macOS, Linux and Windows.
+- [authoring.md](../plugins/openskopos/skills/openskopos/references/authoring.md): file kinds, item types, fields, refs, evidence and authoring new Markdown documents.
+- [versions-and-merge.md](../plugins/openskopos/skills/openskopos/references/versions-and-merge.md): versions, Markdown import, history, merging, conflicts and compaction.
+- [integrations.md](../plugins/openskopos/skills/openskopos/references/integrations.md): exports to OpenSpec/Kiro/Spec Kit, MCP server and browser tools.
+
+The text of [SKILL.md](../plugins/openskopos/skills/openskopos/SKILL.md):
