@@ -89,6 +89,8 @@ docs/exporters.md|docs/exporters|Export to OpenSpec, Kiro and Spec Kit|toc|Expor
 docs/compaction.md|docs/compaction|Compaction|toc|Fold versions and parallel OpenSkopos documents into clean current drafts while keeping old decisions traceable and searchable.
 docs/render.md|docs/render|Readable views of a document|toc|Show an OpenSkopos document as text in the terminal or as an HTML page, and style the HTML with CSS custom properties.
 docs/skill.md|docs/skill|Agent skill||An agent skill that teaches Claude Code, Codex, Amp, Cursor and other AI coding agents to record decisions in the OpenSkopos format, and to check, version and merge them with the skopos tool.
+docs/research/README.md|research|Research||Empirical benchmarks and studies on how teams keep decision history and how AI coding agents use it over time.
+docs/research/long-horizon-agent-benchmark.md|research/long-horizon-agent-benchmark|Long-horizon agent benchmark|toc|Six-month, 19-ticket benchmark comparing OpenSkopos against living design docs and team threads with Claude Code.
 crates/skopos/README.md|docs/cli|The skopos command line tool|toc|The skopos commands: check, fmt, convert, import, ids, export, diff, history, trace, merge, conflicts, resolve, compact and render.
 crates/skopos-core/README.md|docs/rust|The skopos-core Rust library||Read, check, write, compare, merge and render OpenSkopos documents in Rust with the reference implementation.
 npm/core/README.md|docs/javascript|The @openskopos/core npm package||Read, check, write, compare, merge and render OpenSkopos documents in Node and in browsers, with the reference implementation built to WebAssembly.
@@ -180,6 +182,7 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
   case "$folder" in
     docs/*) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 Documentation /docs/),$(crumb 3 "$title" "/$folder/")" ;;
     guide/*) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 Guide /guide/),$(crumb 3 "$title" "/$folder/")" ;;
+    research/*) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 Research /research/),$(crumb 3 "$title" "/$folder/")" ;;
     *) crumbs="$(crumb 1 OpenSkopos /),$(crumb 2 "$title" "/$folder/")" ;;
   esac
   set -- "$@" --variable breadcrumbs="{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[$crumbs]}"
@@ -194,6 +197,9 @@ echo "$pages" | while IFS='|' read -r source folder title toc description; do
       ;;
     spec/*)
       set -- "$@" --metadata nav-spec=true
+      ;;
+    research|research/*)
+      set -- "$@" --metadata nav-research=true
       ;;
     docs/install)
       set -- "$@" --metadata nav-install=true
@@ -293,7 +299,7 @@ pages_in() {
   echo
   echo "## Documentation"
   echo
-  pages_in guide "guide/*" docs "docs/*" changelog
+  pages_in guide "guide/*" research "research/*" docs "docs/*" changelog
   link "SKILL.md" "$site/skills/openskopos/SKILL.md" "The agent skill itself: how an AI coding agent records decisions in the OpenSkopos format and checks, versions and merges them with the skopos tool. Detailed guides live under $site/skills/openskopos/references/."
   echo
   echo "## Tools"

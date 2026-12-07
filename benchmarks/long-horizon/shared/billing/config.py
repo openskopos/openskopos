@@ -1,0 +1,28 @@
+"""Billing constants."""
+
+# Prices, in cents per seat per month
+PRO_SEAT_CENTS = 1200
+BUSINESS_SEAT_CENTS = 2400
+
+TRIAL_DAYS = 14
+
+# Dunning: days after a failed charge when it is retried, and the local send hour of dunning emails
+DUNNING_RETRY_DAYS = (1, 3, 7)
+DUNNING_SEND_HOUR = 8
+
+REFUND_WINDOW_DAYS = 30
+INVOICE_DUE_DAYS = 30
+INVOICE_PREFIX = 'INV-'
+
+DOWNGRADE_GOODWILL = 0.05  # support proposal
+LATE_FEE_MONTHLY_RATE = 0.015
+
+API_RATE_PRO = 600
+API_RATE_BUSINESS = 2000
+SEAT_MAX_PRO = 50
+FREE_PLAN_MEMBERS = 3
+PASSWORD_MIN_LENGTH = 10
+SESSION_TIMEOUT_HOURS = 24
+BACKUP_DAYS = 30
+COUPON_MAX_PERCENT = 50
+REFERRAL_CREDIT_CENTS = 2000

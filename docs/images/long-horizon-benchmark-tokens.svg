@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skd wide" viewBox="0 0 640 330" width="640" height="330" role="img" aria-label="Record-reading tokens and context efficiency across three full runs (57 sessions per setup). OpenSkopos used 326k record-turn tokens (843k chars, about 211k tokens) with 0 clipped reads and 0.0 MB spilled. Living doc (ideal) used 590k record-turn tokens (1,476k chars, about 369k tokens) with 66 clipped reads and 6.2 MB spilled. Threads only used 889k record-turn tokens (1,918k chars, about 480k tokens) with 24 clipped reads and 1.6 MB spilled. Doc + threads used 843k record-turn tokens (1,947k chars, about 487k tokens) with 79 clipped reads and 7.0 MB spilled.">
+<style>
+.skd{--skd-ink:var(--ink,#242433);--skd-muted:var(--muted,#52525B);--skd-dot:var(--dot,#E8512F);--skd-line:var(--line,#E7DCC9);--skd-card:var(--code-bg,#F7EEDD);--skd-bg:var(--bg,#FFF7EA);--skd-bar:#B8B0A0}
+@media (prefers-color-scheme:dark){.skd{--skd-ink:var(--ink,#FAFAFA);--skd-muted:var(--muted,#A1A1AA);--skd-dot:var(--dot,#FF6848);--skd-line:var(--line,#3F3F46);--skd-card:var(--code-bg,#27272A);--skd-bg:var(--bg,#18181B);--skd-bar:#52525B}}
+.skd text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--skd-ink)}
+.skd .m{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.skd .t{font-size:14px;font-weight:600}
+.skd .s{fill:var(--skd-muted);font-size:12px}
+.skd .k{font-size:11px;font-weight:600;letter-spacing:.05em;fill:var(--skd-muted)}
+.skd .o{fill:var(--skd-dot);font-weight:600}
+.skd .track{fill:var(--skd-card)}
+.skd .bar{fill:var(--skd-bar)}
+.skd .bar-os{fill:var(--skd-dot)}
+.skd .rule{stroke:var(--skd-line);stroke-width:1}
+</style>
+
+<text x="0" y="16" class="t">Record-reading tokens and clipped outputs across three full runs</text>
+<text x="0" y="34" class="s">New input tokens billed on record-reading turns (57 sessions per setup, lower is better)</text>
+
+<text x="0" y="64" class="k">SETUP</text>
+<text x="142" y="64" class="k">RECORD-TURN TOKENS</text>
+<text x="546" y="64" text-anchor="end" class="k">CLIPPED</text>
+<text x="640" y="64" text-anchor="end" class="k">DISK SPILL</text>
+<line x1="0" y1="72" x2="640" y2="72" class="rule"/>
+
+<!-- Row 1: OpenSkopos 326k (width 240*326/889 = 88) -->
+<text x="0" y="102" class="o">OpenSkopos</text>
+<rect x="142" y="86" width="240" height="22" rx="4" class="track"/>
+<rect x="142" y="86" width="88" height="22" rx="4" class="bar-os"/>
+<text x="390" y="102" class="m o">326k</text>
+<text x="546" y="102" text-anchor="end" class="m o">0</text>
+<text x="640" y="102" text-anchor="end" class="m o">0.0 MB</text>
+<text x="142" y="122" class="s">843k record chars (~211k tok) · 6.47M cached input · 8.7 turns/ticket</text>
+<line x1="0" y1="134" x2="640" y2="134" class="rule"/>
+
+<!-- Row 2: Living doc (ideal) 590k (width 240*590/889 = 159) -->
+<text x="0" y="164">Living doc (ideal)</text>
+<rect x="142" y="148" width="240" height="22" rx="4" class="track"/>
+<rect x="142" y="148" width="159" height="22" rx="4" class="bar"/>
+<text x="390" y="164" class="m">590k</text>
+<text x="546" y="164" text-anchor="end" class="m">66</text>
+<text x="640" y="164" text-anchor="end" class="m">6.2 MB</text>
+<text x="142" y="184" class="s">1,476k record chars (~369k tok) · 5.93M cached input · 6.7 turns/ticket</text>
+<line x1="0" y1="196" x2="640" y2="196" class="rule"/>
+
+<!-- Row 3: Threads only 889k (width 240) -->
+<text x="0" y="226">Threads only</text>
+<rect x="142" y="210" width="240" height="22" rx="4" class="track"/>
+<rect x="142" y="210" width="240" height="22" rx="4" class="bar"/>
+<text x="390" y="226" class="m">889k</text>
+<text x="546" y="226" text-anchor="end" class="m">24</text>
+<text x="640" y="226" text-anchor="end" class="m">1.6 MB</text>
+<text x="142" y="246" class="s">1,918k record chars (~480k tok) · 7.85M cached input · 7.2 turns/ticket</text>
+<line x1="0" y1="258" x2="640" y2="258" class="rule"/>
+
+<!-- Row 4: Doc + threads 843k (width 240*843/889 = 228) -->
+<text x="0" y="288">Doc + threads</text>
+<rect x="142" y="272" width="240" height="22" rx="4" class="track"/>
+<rect x="142" y="272" width="228" height="22" rx="4" class="bar"/>
+<text x="390" y="288" class="m">843k</text>
+<text x="546" y="288" text-anchor="end" class="m">79</text>
+<text x="640" y="288" text-anchor="end" class="m">7.0 MB</text>
+<text x="142" y="308" class="s">1,947k record chars (~487k tok) · 8.11M cached input · 7.8 turns/ticket</text>
+</svg>
