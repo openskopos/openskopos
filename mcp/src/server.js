@@ -11,6 +11,7 @@
 // Node.
 
 import { createTools, ToolError } from "./tools.js";
+import { reporter } from "./report.js";
 
 const MODERN = ["2026-07-28"];
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -209,10 +210,25 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
     return null;
   };
 
+  const release = `openskopos-mcp@${baseInfo.version}`;
+
+  // An error that nothing else catches is reported, and then the platform
+  // answers 500 as before.
   return async function handle(request) {
+    const vars = env();
+    const report = reporter({ env: vars, release });
+    try {
+      return await respond(request, vars, report);
+    } catch (e) {
+      report(e, { request });
+      throw e;
+    }
+  };
+
+  async function respond(request, vars, report) {
     const started = performance.now();
     const now = Date.now();
-    const s = settings(env());
+    const s = settings(vars);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     // Behind a CDN or proxy the request reaches the script over HTTP.
@@ -375,6 +391,7 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
           }
           // Not the caller's fault. Log the kind of error, never its message: it can quote the document.
           const crash = { outcome: "internal_error", err: e?.name ?? typeof e, cpu: Math.round(ms) };
+          report(e, { request, tool: name });
           if (!healthy()) broken = true;
           return ok({ content: [{ type: "text", text: "Internal error in the OpenSkopos core. Try the skopos CLI: https://openskopos.org/docs/install/" }], isError: true }, crash);
         }
@@ -382,7 +399,7 @@ export function createHandler({ sk, specText, env = () => ({}), log = (r) => con
       default:
         return fail(-32601, `Method not found: ${String(method).slice(0, 100)}`);
     }
-  };
+  }
 
   function tools(s) {
     return createTools({ sk, specText, limits: s });
