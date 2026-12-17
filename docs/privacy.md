@@ -34,6 +34,11 @@ For each request, the server writes one line to its log:
 The log never has the text of a document or of an error message, because an
 error message can quote the document.
 
+When the server has an unexpected error, it can send a report to an error
+tracker: the kind of error, the place in the code, the version, the tool, and
+the method and path of the request. A report has no IP address, no document
+text, no error message and no request headers.
+
 To keep the server usable for everyone, it counts requests for each IP address
 in its memory for up to one day. The network that hosts the server also sees
 your IP address, to deliver the request and to block floods of requests.

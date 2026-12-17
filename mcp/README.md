@@ -62,7 +62,9 @@ in it. Upload it as a standalone Bunny Edge Script.
 1. In the Bunny dashboard, add a standalone Edge Script. Bunny makes a pull
    zone for it.
 2. In the script's environment, add the secret `MCP_LOG_SALT` (any long random
-   string). The other settings below have defaults.
+   string). To get reports of unexpected errors, also add the secret
+   `SENTRY_DSN` (see [Error reports](#error-reports)). The other settings
+   below have defaults.
 3. Add the repository secrets `BUNNY_MCP_SCRIPT_ID` and `BUNNY_MCP_DEPLOY_KEY`
    from the script's Deployments > Settings page. The "Deploy MCP server"
    workflow then builds, tests, uploads and publishes `dist/bunny.js` on
@@ -108,6 +110,8 @@ Environment variables. The defaults are for the public server.
 | `MCP_GLOBAL_CALLS_PER_MINUTE` | 1200 | Tool calls a minute for one instance |
 | `MCP_IP_HEADER` | `x-real-ip` | The header with the client IP address |
 | `MCP_LOG_SALT` | random | A secret for the hash of IP addresses in the log |
+| `SENTRY_DSN` | off | The DSN of a Sentry-compatible error tracker. When set, the server reports unexpected errors to it. See [Error reports](#error-reports) |
+| `SENTRY_ENVIRONMENT` | `production` | The environment name in error reports |
 | `OPENAI_APPS_CHALLENGE` | | The token of the domain check in the OpenAI plugin portal. When set, `/.well-known/openai-apps-challenge` answers with it as plain text |
 
 The counters are in the memory of one instance. On an edge network they are
@@ -121,3 +125,27 @@ of the IP address with a salt and the date, the user agent, the client name,
 the protocol version, the method and tool, the sizes in and out, the time, and
 the outcome. The log never has document text or error messages, because an
 error message can quote the document.
+
+## Error reports
+
+When `SENTRY_DSN` is set, the server reports each unexpected error to that
+DSN: an error in the OpenSkopos core during a tool call, and any error that
+nothing else catches. A report is one event to the DSN's store endpoint
+(`/api/<project>/store/`), with the kind of error (for example `TypeError`),
+the stack frames, the release (`openskopos-mcp@<version of
+@openskopos/core>`), the environment, the tool, and the request method and
+path. Like the log, a report never has the error message, the request body,
+the query or the headers. The report goes out in the background: it does not
+slow the response, and a failed report does not change it. Without
+`SENTRY_DSN`, the server sends nothing.
+
+On Bunny, add `SENTRY_DSN` as a secret in the script's environment, next to
+`MCP_LOG_SALT`. The "Deploy MCP server" workflow does not set it.
+
+To check it, run the server locally with the DSN and cut a request off before
+its body ends. That error is reported:
+
+```sh
+SENTRY_DSN=https://<key>@<host>/<project> npm start
+curl -s -H 'content-length: 100' --data-binary @/dev/null -m 1 localhost:8080/mcp
+```
